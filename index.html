@@ -241,7 +241,7 @@ let salvoSim=null;try{salvoSim=JSON.parse(sessionStorage.getItem(chaveSim)||'nul
 const estadoSim=simulacoesVenda.get(h.id)||salvoSim||{preco:venda/100,extra:taxas/100,comissao:0};
 const s=elemento(p,'section');
 s.id='simuladorVenda';
-elemento(s,'h2','Simulador de venda');elemento(s,'small','Comissão 0–10% • Simulação preservada nesta aba • Atualização 10.2');
+elemento(s,'h2','Simulador de venda');elemento(s,'small','Comissão 0–10% • Simulação preservada nesta aba • Atualização 10.3');
 elemento(s,'label','Preço de venda (R$)');
 const preco=elemento(s,'input');
 preco.type='number';preco.min=0;preco.step='.01';preco.value=estadoSim.preco;
@@ -249,7 +249,7 @@ elemento(s,'label','Custos adicionais (R$)');
 const extra=elemento(s,'input');
 extra.type='number';extra.min=0;extra.step='.01';extra.value=estadoSim.extra;
 elemento(s,'label','Deslize para ajustar o preço de venda');
-const faixa=elemento(s,'input');faixa.type='range';faixa.min=0;faixa.max=Math.max(600000,Math.ceil(venda/100/100000)*100000);faixa.step=500;faixa.max=Math.max(Number(faixa.max),Math.ceil(Number(estadoSim.preco)/100000)*100000);faixa.value=estadoSim.preco;faixa.style.accentColor='#6ee7b7';faixa.style.touchAction='pan-y';
+const faixa=elemento(s,'input');faixa.type='range';faixa.min=0;faixa.max=Math.max(1500000,Math.ceil(venda/100/100000)*100000);faixa.step=500;faixa.max=Math.max(Number(faixa.max),Math.ceil(Number(estadoSim.preco)/100000)*100000);faixa.value=estadoSim.preco;faixa.style.accentColor='#6ee7b7';faixa.style.touchAction='pan-y';
 const limites=elemento(s,'small');limites.textContent='R$ 0 — '+moeda(Number(faixa.max)*100);
 elemento(s,'h3','Comissão do corretor (%)');
 const percentual=elemento(s,'strong','0%');
