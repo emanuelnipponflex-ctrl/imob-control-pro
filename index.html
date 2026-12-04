@@ -25,6 +25,8 @@ small{color:#cbd5e1}
 p{overflow-wrap:anywhere}
 #status{white-space:pre-wrap}
 @media(max-width:480px){.grid{grid-template-columns:1fr 1fr}.grid article{padding:10px}}
+
+.graficos-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}.grafico-card{min-width:0;margin:0}.grafico-anel{width:156px;height:156px;border-radius:50%;margin:16px auto;display:grid;place-items:center}.grafico-centro{width:108px;height:108px;border-radius:50%;background:#152236;display:grid;place-content:center;text-align:center;font-size:12px}.grafico-legenda{display:flex;align-items:center;gap:8px;margin:10px 0;font-size:13px}.grafico-legenda span:last-child{margin-left:auto;text-align:right}.grafico-cor{width:12px;height:12px;border-radius:3px;flex:none}.grafico-barra{height:12px;background:#334155;border-radius:8px;overflow:hidden;margin-bottom:12px}.grafico-barra div{height:100%;border-radius:8px}
 </style>
 </head>
 <body>
@@ -181,6 +183,32 @@ if(inv.length){
 indicador(g,'Capital investido',capital);
 indicador(g,'Diferença capital − despesas (a conciliar)',capital-custo)
 }
+const graficos=elemento(p,'section');graficos.id='graficos';
+elemento(graficos,'h2','Gráficos financeiros');
+const gg=elemento(graficos,'div');gg.className='graficos-grid';
+const cores=['#38bdf8','#34d399','#fbbf24','#a78bfa','#fb7185','#2dd4bf','#f97316','#94a3b8'];
+function grafico(titulo,items,anel){
+const card=elemento(gg,'article');card.className='grafico-card';
+elemento(card,'h3',titulo);
+const dados=items.filter(x=>Number.isFinite(x[1])&&x[1]>0);
+const total=dados.reduce((s,x)=>s+x[1],0);
+if(!total){elemento(card,'p','Sem valores positivos para exibir');return;}
+if(anel){
+let pos=0;const partes=dados.map((x,i)=>{const inicio=pos;pos+=100*x[1]/total;return cores[i%cores.length]+' '+inicio+'% '+pos+'%'});
+const d=elemento(card,'div');d.className='grafico-anel';d.style.background='conic-gradient('+partes.join(',')+')';
+const centro=elemento(d,'div');centro.className='grafico-centro';elemento(centro,'small','Total');elemento(centro,'b',moeda(total));
+}
+dados.forEach((x,i)=>{
+const linha=elemento(card,'div');linha.className='grafico-legenda';
+const cor=elemento(linha,'span');cor.className='grafico-cor';cor.style.background=cores[i%cores.length];
+elemento(linha,'span',x[0]);elemento(linha,'span',moeda(x[1])+' · '+(100*x[1]/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%');
+if(!anel){const barra=elemento(card,'div');barra.className='grafico-barra';const fill=elemento(barra,'div');fill.style.width=(100*x[1]/total)+'%';fill.style.background=cores[i%cores.length];}
+});
+}
+grafico('Participação dos investidores',inv.map(x=>[String(x[0]),Number(x[1])]),true);
+const categoriasGrafico=new Map();
+rows.forEach(x=>{const k=x.categoria||'Sem categoria';categoriasGrafico.set(k,(categoriasGrafico.get(k)||0)+centavos(x.valor));});
+grafico('Despesas por categoria',[...categoriasGrafico].sort((a,b)=>b[1]-a[1]),false);
 const a=elemento(p,'section');
 elemento(a,'h2','Investidores');
 for(const [nome,v] of inv){
@@ -473,6 +501,7 @@ e.scrollIntoView({behavior:'smooth'});
 botao(menu,'Painel financeiro',()=>{
 navegar('resumo');
 });
+botao(menu,'Gráficos financeiros',()=>{navegar('graficos');});
 
 botao(menu,'Nova despesa',()=>{
 navegar('formBox');
