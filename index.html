@@ -318,8 +318,12 @@ tipo_arquivo:f.type,
 criado_por:usuario.id
 });
 if(r.error){
-if(admin())await db.storage.from('comprovantes').remove([caminho]);
-throw Error('Arquivo enviado, mas vínculo não confirmado: '+r.error.message+' • '+caminho)
+const vinculo=await db.from('comprovantes').select('id').eq('caminho',caminho).limit(1);
+if(!vinculo.error&&!vinculo.data.length){
+const limpeza=await db.storage.from('comprovantes').remove([caminho]);
+if(!limpeza.error&&limpeza.data?.length)throw Error('Envio cancelado e arquivo removido. Tente novamente: '+r.error.message);
+}
+throw Error('Vínculo não confirmado. Verifique antes de reenviar: '+r.error.message+' • '+caminho)
 }
 $('arquivo').value='';
 $('anexoBox').hidden=true;
