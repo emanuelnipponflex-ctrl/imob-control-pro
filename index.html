@@ -414,3 +414,162 @@ listar = function() {
 };
 $('busca').oninput = listar;
 </script>
+<script>
+(function(){
+'use strict';
+
+const estilo=document.createElement('style');
+estilo.textContent=`
+#status{
+position:sticky;
+top:0;
+z-index:90;
+background:#152236;
+padding:12px;
+border-radius:8px;
+}
+#menuPremium{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:6px;
+}
+#visualizador{
+position:fixed;
+inset:0;
+z-index:999;
+background:#0b1220;
+padding:15px;
+overflow:auto;
+}
+#visualizador img{
+width:100%;
+height:auto;
+}
+#visualizador iframe{
+width:100%;
+height:75vh;
+border:0;
+}
+`;
+document.head.appendChild(estilo);
+
+const menu=document.createElement('nav');
+menu.id='menuPremium';
+$('perfil').after(menu);
+
+function navegar(id){
+const e=$(id);
+if(e&&!e.hidden){
+e.scrollIntoView({behavior:'smooth'});
+}
+}
+
+botao(menu,'Painel financeiro',()=>{
+navegar('resumo');
+});
+
+botao(menu,'Nova despesa',()=>{
+navegar('formBox');
+});
+
+botao(menu,'Consultar despesas',()=>{
+navegar('lista');
+});
+
+botao(menu,'Atualizar sistema',async()=>{
+await carregar();
+});
+
+const visor=document.createElement('div');
+visor.id='visualizador';
+visor.hidden=true;
+document.body.appendChild(visor);
+
+let urlArquivo=null;
+
+function fecharVisualizador(){
+visor.hidden=true;
+visor.replaceChildren();
+if(urlArquivo){
+URL.revokeObjectURL(urlArquivo);
+urlArquivo=null;
+}
+}
+
+async function visualizar(y){
+const blob=verificar(await db.storage
+.from('comprovantes')
+.download(y.caminho));
+
+const tipo=y.tipo_arquivo||blob.type;
+
+if(!['application/pdf','image/jpeg',
+'image/png','image/webp'].includes(tipo)){
+throw Error('Formato não suportado');
+}
+
+fecharVisualizador();
+
+urlArquivo=URL.createObjectURL(
+new Blob([blob],{type:tipo})
+);
+
+elemento(visor,'h2',y.nome_arquivo);
+
+botao(visor,'Fechar comprovante',
+fecharVisualizador,'secondary');
+
+const arquivo=document.createElement(
+tipo==='application/pdf'?'iframe':'img'
+);
+
+arquivo.src=urlArquivo;
+visor.appendChild(arquivo);
+visor.hidden=false;
+}
+
+const listaAnteriorPremium=listar;
+
+listar=function(){
+listaAnteriorPremium();
+
+const busca=$('busca').value.toLowerCase();
+
+const rows=registros()
+.sort((a,b)=>(b.data_despesa||'')
+.localeCompare(a.data_despesa||''))
+.filter(x=>String(x.descricao)
+.toLowerCase().includes(busca));
+
+const cards=$('lista')
+.querySelectorAll('article');
+
+rows.forEach((x,i)=>{
+const card=cards[i];
+if(!card)return;
+
+comprovantes
+.filter(y=>y.despesa_id===x.id)
+.forEach(y=>{
+botao(card,'Visualizar: '+y.nome_arquivo,
+async()=>{
+await visualizar(y);
+},'secondary');
+});
+});
+};
+
+$('busca').oninput=listar;
+
+const mensagemAnterior=msg;
+
+msg=function(t){
+mensagemAnterior(t);
+
+if(t.startsWith('Atenção:')){
+alert(t);
+}
+};
+
+})();
+</script>
