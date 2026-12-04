@@ -367,3 +367,50 @@ executar(carregar)
 </script>
 </body>
 </html>
+<script>
+const listarOriginal = listar;
+
+listar = function() {
+  listarOriginal();
+  if (!admin()) return;
+
+  const busca = $('busca').value.toLowerCase();
+  const rows = registros()
+    .sort((a,b)=>(b.data_despesa||'')
+    .localeCompare(a.data_despesa||''))
+    .filter(x=>String(x.descricao)
+    .toLowerCase().includes(busca));
+
+  const cards = $('lista').querySelectorAll('article');
+
+  rows.forEach((x,i)=>{
+    const card = cards[i];
+    if (!card) return;
+
+    comprovantes.filter(y=>y.despesa_id===x.id)
+    .forEach(y=>{
+      botao(card,'Excluir comprovante',async()=>{
+        if (!admin()) return;
+        if (!confirm('Excluir definitivamente '+y.nome_arquivo+'?')) return;
+
+        verificar(await db.storage
+          .from('comprovantes')
+          .remove([y.caminho]));
+
+        const r = verificar(await db
+          .from('comprovantes')
+          .delete()
+          .eq('id',y.id)
+          .select('id'));
+
+        if(r.length!==1)
+          throw Error('Exclusão do vínculo não confirmada');
+
+        await carregar();
+        msg('Comprovante excluído com sucesso');
+      },'danger');
+    });
+  });
+};
+$('busca').oninput = listar;
+</script>
