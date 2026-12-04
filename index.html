@@ -225,7 +225,7 @@ elemento(s,'label','Custos adicionais (R$)');
 const extra=elemento(s,'input');
 extra.type='number';extra.min=0;extra.step='.01';extra.value=taxas/100;
 elemento(s,'label','Deslize para ajustar o preço de venda');
-const faixa=elemento(s,'input');faixa.type='range';faixa.min=0;faixa.max=Math.max(600000,Math.ceil(venda/100/100000)*100000);faixa.step=1000;faixa.value=venda/100;faixa.style.accentColor='#6ee7b7';faixa.style.touchAction='pan-y';
+const faixa=elemento(s,'input');faixa.type='range';faixa.min=0;faixa.max=Math.max(600000,Math.ceil(venda/100/100000)*100000);faixa.step=500;faixa.value=venda/100;faixa.style.accentColor='#6ee7b7';faixa.style.touchAction='pan-y';
 const limites=elemento(s,'small');limites.textContent='R$ 0 — '+moeda(Number(faixa.max)*100);
 const resultado=elemento(s,'h3');
 const retorno=elemento(s,'p');
