@@ -1062,3 +1062,144 @@ behavior:'smooth'
 
 })();
 </script>
+<script>
+(function(){
+'use strict';
+
+const painelUsuarios=document.createElement('section');
+painelUsuarios.hidden=true;
+$('resumo').before(painelUsuarios);
+
+const menuUsuarios=botao(
+$('menuPremium'),
+'Gerenciar usuários',
+abrirUsuarios
+);
+
+menuUsuarios.hidden=true;
+
+const carregarUsuariosAnterior=carregar;
+
+carregar=async function(){
+await carregarUsuariosAnterior();
+
+menuUsuarios.hidden=!admin();
+
+if(!admin()){
+painelUsuarios.hidden=true;
+painelUsuarios.replaceChildren();
+}
+};
+
+$('refresh').onclick=()=>executar(carregar);
+
+async function abrirUsuarios(){
+
+if(!admin())
+throw Error('Sem autorização');
+
+const usuarios=verificar(
+await db.rpc('listar_usuarios_admin')
+);
+
+painelUsuarios.replaceChildren();
+painelUsuarios.hidden=false;
+
+elemento(painelUsuarios,'h2',
+'Gerenciamento de usuários');
+
+botao(painelUsuarios,'Fechar',()=>{
+painelUsuarios.hidden=true;
+},'secondary');
+
+botao(painelUsuarios,'Atualizar usuários',
+abrirUsuarios,'secondary');
+
+elemento(painelUsuarios,'p',
+usuarios.length+' usuários cadastrados');
+
+for(const u of usuarios){
+
+const a=elemento(painelUsuarios,'article');
+
+elemento(a,'strong',u.nome);
+
+elemento(a,'p',
+'Situação: '+(u.ativo?'Ativo':'Inativo'));
+
+elemento(a,'p','Perfil: '+u.perfil);
+
+if(u.id===usuario.id){
+elemento(a,'p',
+'Sua conta — acesso protegido');
+continue;
+}
+
+elemento(a,'label','Perfil de acesso');
+
+const seletor=elemento(a,'select');
+
+const perfis={
+administrador:'Administrador',
+operador:'Operador',
+consulta:'Somente consulta'
+};
+
+for(const [k,v] of Object.entries(perfis)){
+const o=elemento(seletor,'option',v);
+o.value=k;
+}
+
+seletor.value=u.perfil;
+
+elemento(a,'label','Situação do usuário');
+
+const situacao=elemento(a,'select');
+
+const ativo=elemento(situacao,'option','Ativo');
+ativo.value='true';
+
+const inativo=elemento(situacao,'option','Inativo');
+inativo.value='false';
+
+situacao.value=String(u.ativo);
+
+botao(a,'Salvar permissões',async()=>{
+
+if(!admin())
+throw Error('Sem autorização');
+
+if(!seletor.value)
+throw Error('Selecione um perfil válido');
+
+if(!confirm(
+'Alterar as permissões de '+u.nome+
+' para '+seletor.value+
+' — '+(situacao.value==='true'?
+'Ativo':'Inativo')+'?'
+))return;
+
+verificar(await db.rpc(
+'gerenciar_usuario',{
+p_id:u.id,
+p_perfil:seletor.value,
+p_ativo:situacao.value==='true'
+}
+));
+
+await abrirUsuarios();
+
+msg('Permissões atualizadas com sucesso');
+
+},'secondary');
+
+}
+
+painelUsuarios.scrollIntoView({
+behavior:'smooth'
+});
+
+}
+
+})();
+</script>
