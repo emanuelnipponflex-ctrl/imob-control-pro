@@ -1291,10 +1291,14 @@ perfil:perfil.value
 }
 });
 
-if(error)throw error;
+if(error){
+let detalhe;
+try{detalhe=await error.context?.json();}catch{}
+throw Error(detalhe?.erro||error.message);
+}
 if(data?.erro)throw Error(data.erro);
 
-status.textContent='Usuário cadastrado com sucesso!';
+status.textContent=data?.mensagem||'Usuário cadastrado com sucesso!';
 
 for(const c of Object.values(campos))c.value='';
 
