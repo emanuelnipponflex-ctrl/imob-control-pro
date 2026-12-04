@@ -1342,3 +1342,115 @@ campos.senha.value='';
 setInterval(integrar,1000);
 })();
 </script>
+
+<script>
+(()=>{
+const redirect=location.origin+location.pathname;
+const reset=document.createElement('button');
+reset.type='button';
+reset.className='secondary';
+reset.textContent='Esqueci minha senha';
+$('loginForm').after(reset);
+
+reset.onclick=()=>executar(async()=>{
+const email=$('email').value.trim();
+if(!email||!$('email').validity.valid)
+throw Error('Informe seu e-mail');
+
+verificar(await db.auth.resetPasswordForEmail(
+email,{redirectTo:redirect}
+));
+
+msg('Se a conta estiver cadastrada, confira seu e-mail e abra o link mais recente.');
+});
+
+const box=document.createElement('section');
+box.hidden=true;
+$('login').after(box);
+
+elemento(box,'h2','Criar nova senha');
+
+const form=elemento(box,'form');
+const a=elemento(form,'input');
+const b=elemento(form,'input');
+
+for(const i of [a,b]){
+i.type='password';
+i.required=true;
+i.minLength=8;
+i.autocomplete='new-password';
+}
+
+a.placeholder='Nova senha';
+b.placeholder='Confirme a nova senha';
+
+const save=elemento(form,'button','Salvar nova senha');
+save.type='submit';
+
+let autorizado=false;
+
+const hash=new URLSearchParams(location.hash.slice(1));
+const query=new URLSearchParams(location.search);
+const tipo=hash.get('type')||query.get('type');
+const erro=hash.get('error_code')||query.get('error_code')||hash.get('error')||query.get('error');
+
+function mostrar(){
+autorizado=true;
+$('login').hidden=true;
+$('painel').hidden=true;
+box.hidden=false;
+msg('Defina sua nova senha');
+}
+
+db.auth.onAuthStateChange((event,session)=>{
+if(session&&(event==='PASSWORD_RECOVERY'||
+(event==='SIGNED_IN'&&['invite','recovery'].includes(tipo))))
+mostrar();
+});
+
+form.onsubmit=e=>{
+e.preventDefault();
+executar(async()=>{
+if(!autorizado)
+throw Error('Link invalido');
+
+if(a.value!==b.value||a.value.length<8)
+throw Error('Senhas iguais com pelo menos 8 caracteres');
+
+verificar(await db.auth.updateUser({
+password:a.value
+}));
+
+a.value=b.value='';
+autorizado=false;
+
+await db.auth.signOut();
+
+history.replaceState(null,'',redirect);
+
+box.hidden=true;
+$('login').hidden=false;
+
+msg('Senha salva. Entre com seu e-mail e nova senha.');
+});
+};
+
+(async()=>{
+if(erro){
+history.replaceState(null,'',redirect);
+msg('Link expirado ou invalido. Use Esqueci minha senha.');
+return;
+}
+
+const {data,error}=await db.auth.getSession();
+
+if(error){
+msg('Link invalido. Solicite uma nova senha.');
+return;
+}
+
+if(data.session&&['invite','recovery'].includes(tipo))
+mostrar();
+})();
+})();
+</script>
