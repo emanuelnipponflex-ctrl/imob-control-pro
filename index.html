@@ -246,25 +246,35 @@ extra.type='number';extra.min=0;extra.step='.01';extra.value=taxas/100;
 elemento(s,'label','Deslize para ajustar o preço de venda');
 const faixa=elemento(s,'input');faixa.type='range';faixa.min=0;faixa.max=Math.max(600000,Math.ceil(venda/100/100000)*100000);faixa.step=500;faixa.value=venda/100;faixa.style.accentColor='#6ee7b7';faixa.style.touchAction='pan-y';
 const limites=elemento(s,'small');limites.textContent='R$ 0 — '+moeda(Number(faixa.max)*100);
+elemento(s,'label','Comissão do corretor');
+const percentual=elemento(s,'strong','0%');
+const comissao=elemento(s,'input');comissao.type='range';comissao.min=0;comissao.max=10;comissao.step=0.1;comissao.value=0;comissao.style.accentColor='#6ee7b7';
+const atalhos=elemento(s,'div');atalhos.style.cssText='display:grid;grid-template-columns:repeat(6,1fr);gap:4px';
+for(let n=0;n<=5;n++){const b=elemento(atalhos,'button',n+'%');b.type='button';b.style.padding='8px 0';b.onclick=()=>{comissao.value=n;sim()};}
+const valorComissao=elemento(s,'p');
+const vendaLiquida=elemento(s,'p');
 const resultado=elemento(s,'h3');
 const retorno=elemento(s,'p');
 const composicaoVenda=elemento(s,'div');composicaoVenda.className='grafico-barra';composicaoVenda.style.display='flex';
 const parteCusto=elemento(composicaoVenda,'div');parteCusto.style.background='#38bdf8';
-const parteLucro=elemento(composicaoVenda,'div');parteLucro.style.background='#34d399';
+const parteComissao=elemento(composicaoVenda,'div');parteComissao.style.background='#f59e0b';const parteLucro=elemento(composicaoVenda,'div');parteLucro.style.background='#34d399';
 const legendaVenda=elemento(s,'small');
 
 const visual=elemento(s,'div');visual.className='grafico-barra';const preenchimento=elemento(visual,'div');
 function sim(){
-if(preco.value===''||extra.value===''||!preco.validity.valid||!extra.validity.valid){resultado.textContent='Informe valores válidos';retorno.textContent='';preenchimento.style.width='0%';parteCusto.style.width='0%';parteLucro.style.width='0%';legendaVenda.textContent='';return;}
-const receita=centavos(preco.value),gastos=custo+centavos(extra.value),lucro=receita-gastos;
+if(preco.value===''||extra.value===''||!preco.validity.valid||!extra.validity.valid){resultado.textContent='Informe valores válidos';retorno.textContent='';preenchimento.style.width='0%';parteCusto.style.width='0%';parteComissao.style.width='0%';valorComissao.textContent='';vendaLiquida.textContent='';parteLucro.style.width='0%';legendaVenda.textContent='';return;}
+const receita=centavos(preco.value),corretagem=Math.round(receita*Number(comissao.value)/100),gastos=custo+centavos(extra.value)+corretagem,lucro=receita-gastos;
+percentual.textContent=Number(comissao.value).toLocaleString('pt-BR')+'%';
+valorComissao.textContent='Comissão do corretor: '+moeda(corretagem);
+vendaLiquida.textContent='Venda líquida: '+moeda(receita-corretagem-centavos(extra.value));
 resultado.textContent='Resultado: '+moeda(lucro);
-const base=Math.max(1,receita,gastos);parteCusto.style.width=(100*gastos/base)+'%';parteLucro.style.width=(100*Math.max(0,lucro)/base)+'%';legendaVenda.textContent='Custos: '+moeda(gastos)+' | '+(lucro>=0?'Lucro: ':'Prejuízo: ')+moeda(Math.abs(lucro));
-retorno.textContent='Rentabilidade: '+(gastos>0?(100*lucro/gastos).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%':'—');
+const base=Math.max(1,receita,gastos);parteCusto.style.width=(100*(gastos-corretagem)/base)+'%';parteComissao.style.width=(100*corretagem/base)+'%';parteLucro.style.width=(100*Math.max(0,lucro)/base)+'%';legendaVenda.textContent='Custos: '+moeda(gastos)+' | '+(lucro>=0?'Lucro: ':'Prejuízo: ')+moeda(Math.abs(lucro));
+retorno.textContent='Rentabilidade sobre investimento: '+(custo>0?(100*lucro/custo).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%':'—');
 preenchimento.style.width=(receita>0?Math.min(100,100*Math.abs(lucro)/receita):0)+'%';preenchimento.style.background=lucro>=0?'#34d399':'#fb7185';
 }
 faixa.oninput=()=>{preco.value=faixa.value;sim();};
 preco.oninput=()=>{if(Number(preco.value)>Number(faixa.max)){faixa.max=Math.ceil(Number(preco.value)/100000)*100000;limites.textContent='R$ 0 — '+moeda(Number(faixa.max)*100);}faixa.value=preco.value;sim();};
-extra.oninput=sim;sim();
+extra.oninput=comissao.oninput=sim;sim();
 const c=elemento(p,'section');
 elemento(c,'h2','Despesas por categoria');
 const grupos=new Map();
