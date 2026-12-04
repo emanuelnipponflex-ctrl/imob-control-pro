@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IMOB Control Pro 5.0</title>
+<style>
+*{box-sizing:border-box}
+body{background:#0b1220;color:#e2e8f0;font:16px system-ui;max-width:800px;margin:auto;padding:20px}
+h1,h2{color:#6ee7b7}
+section{background:#152236;padding:20px;border-radius:15px;margin:15px 0}
+input,button{width:100%;padding:14px;margin:8px 0;border-radius:8px;font:inherit}
+input{background:#0b1220;color:white;border:1px solid #64748b}
+button{background:#6ee7b7;color:#10251f;border:0;font-weight:bold}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>IMOB CONTROL PRO 5.0</h1>
+<p>Online • Teste de conexão</p>
+<section id="login">
+<form id="form">
+<label>E-mail</label>
+<input id="email" type="email" required autocomplete="username">
+<label>Senha</label>
+<input id="senha" type="password" required autocomplete="current-password">
+<button id="entrar">Entrar</button>
+</form>
+</section>
+<p id="status" role="status">Aguardando login.</p>
+<section id="painel" hidden>
+<h2>Painel financeiro</h2>
+<button id="atualizar">Atualizar dados</button>
+<div id="dados"></div>
+<button id="sair">Sair</button>
+</section>
+<script>
+const URLBASE="https://vpgwnvfnupaocwewjlea.supabase.co";
+const KEY="sb_publishable_XrOK59gbJTBCVxXwmpvNSg_d8pblXy2";
+const $=id=>document.getElementById(id);
+let token=null;
+let busy=false;
+const moeda=n=>Number(n||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+function status(s){$("status").textContent=s}
+async function api(path,options={}){
+const r=await fetch(URLBASE+path,{
+...options,
+headers:{
+apikey:KEY,
+"Content-Type":"application/json",
+...(token?{Authorization:"Bearer "+token}:{})
+}
+});
+const d=await r.json();
+if(!r.ok)throw new Error(d.message||d.msg||d.error_description||"Erro "+r.status);
+return d;
+}
+function texto(parent,tag,value){
+const el=document.createElement(tag);
+el.textContent=value;
+parent.appendChild(el);
+return el;
+}
+async function carregar(){
+const [imoveis,despesas]=await Promise.all([
+api("/rest/v1/imoveis?select=id,nome,valor_compra,valor_venda"),
+api("/rest/v1/despesas?select=id,imovel_id,descricao,valor,data_despesa")
+]);
+const root=$("dados");
+root.replaceChildren();
+texto(root,"h2","Imóveis: "+imoveis.length);
+for(const i of imoveis){
+const card=texto(root,"section","");
+const lista=despesas.filter(d=>d.imovel_id===i.id);
+const total=lista.reduce((s,d)=>s+Math.round(Number(d.valor)*100),0)/100;
+texto(card,"h2",i.nome);
+texto(card,"p","Venda prevista: "+moeda(i.valor_venda));
+texto(card,"p","Despesas: "+moeda(total));
+for(const d of lista){
+texto(card,"p",d.descricao+" — "+moeda(d.valor));
+}
+}
+status("Consulta concluída. Nenhum dado alterado.");
+}
+$("form").onsubmit=async e=>{
+e.preventDefault();
+if(busy)return;
+busy=true;
+$("entrar").disabled=true;
+status("Conectando...");
+try{
+const a=await api("/auth/v1/token?grant_type=password",{
+method:"POST",
+body:JSON.stringify({
+email:$("email").value.trim(),
+password:$("senha").value
+})
+});
+token=a.access_token;
+$("senha").value="";
+$("login").hidden=true;
+$("painel").hidden=false;
+status("Login aceito.");
+try{await carregar()}
+catch(e){status("Falha na consulta: "+e.message)}
+}catch(e){status("Falha no login: "+e.message)}
+finally{busy=false;$("entrar").disabled=false}
+};
+$("atualizar").onclick=async()=>{
+if(busy)return;
+busy=true;
+try{await carregar()}
+catch(e){status(e.message)}
+finally{busy=false}
+};
+$("sair").onclick=async()=>{
+if(busy)return;
+try{
+if(token)await fetch(URLBASE+"/auth/v1/logout",{
+method:"POST",
+headers:{apikey:KEY,Authorization:"Bearer "+token}
+});
+}catch(e){}
+token=null;
+$("dados").replaceChildren();
+$("painel").hidden=true;
+$("login").hidden=false;
+status("Sessão encerrada.");
+};
+</script>
+</body>
+</html>
