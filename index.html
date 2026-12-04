@@ -359,12 +359,14 @@ usuario=null;perfil=null;
 imoveis=[];despesas=[];comprovantes=[];
 location.reload()
 });
-setInterval(()=>{
+function sincronizarSeguro(){
 if(usuario&&!ocupado&&!editando&&!anexando&&!document.hidden&&!$('descricao').value&&!$('valor').value&&!$('fornecedor').value&&!$('observacao').value&&!$('resumo').contains(document.activeElement)){
-executar(carregar)
+executar(carregar);
 }
-},60000);
-</script>
+}
+setInterval(sincronizarSeguro,15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sincronizarSeguro()});
+window.addEventListener('online',sincronizarSeguro);</script>
 </body>
 </html>
 <script>
