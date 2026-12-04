@@ -886,3 +886,179 @@ atualizarImovel();
 
 })();
 </script>
+<script>
+(function(){
+'use strict';
+
+const painelAudit=document.createElement('section');
+painelAudit.hidden=true;
+$('resumo').before(painelAudit);
+
+const menuAudit=botao(
+$('menuPremium'),
+'Auditoria financeira',
+abrirAuditoria
+);
+
+menuAudit.hidden=true;
+
+const carregarAudit=carregar;
+
+carregar=async function(){
+await carregarAudit();
+menuAudit.hidden=!admin();
+
+if(!admin()){
+painelAudit.hidden=true;
+painelAudit.replaceChildren();
+}
+};
+
+$('refresh').onclick=()=>executar(carregar);
+
+async function abrirAuditoria(){
+if(!admin())throw Error('Sem autorização');
+
+const registrosAudit=verificar(
+await db.from('auditoria')
+.select('*')
+.order('criado_em',{ascending:false})
+.order('id',{ascending:false})
+.limit(200)
+);
+
+const usuariosAudit=verificar(
+await db.from('usuarios')
+.select('id,nome')
+);
+
+const nomes=new Map(
+usuariosAudit.map(x=>[x.id,x.nome])
+);
+
+painelAudit.replaceChildren();
+painelAudit.hidden=false;
+
+elemento(painelAudit,'h2',
+'Auditoria financeira');
+
+elemento(painelAudit,'p',
+'Histórico de movimentações do sistema');
+
+botao(painelAudit,'Fechar',()=>{
+painelAudit.hidden=true;
+},'secondary');
+
+botao(painelAudit,'Atualizar histórico',
+abrirAuditoria,'secondary');
+
+const filtro=elemento(painelAudit,'select');
+
+const tabelas={
+todos:'Todas as movimentações',
+imoveis:'Imóveis',
+despesas:'Despesas',
+aportes:'Aportes',
+comprovantes:'Comprovantes',
+usuarios:'Usuários'
+};
+
+for(const [k,v] of Object.entries(tabelas)){
+const o=elemento(filtro,'option',v);
+o.value=k;
+}
+
+const listaAudit=elemento(painelAudit,'div');
+
+function mostrarAuditoria(){
+listaAudit.replaceChildren();
+
+const linhas=registrosAudit.filter(x=>
+filtro.value==='todos'||
+x.tabela===filtro.value
+);
+
+elemento(listaAudit,'p',
+linhas.length+' registros exibidos');
+
+if(!linhas.length){
+elemento(listaAudit,'p',
+'Nenhuma movimentação registrada.');
+return;
+}
+
+const operacoes={
+INSERT:'Cadastro',
+UPDATE:'Alteração',
+DELETE:'Exclusão'
+};
+
+for(const x of linhas){
+const a=elemento(listaAudit,'article');
+
+elemento(a,'strong',
+(operacoes[x.operacao]||x.operacao)
++' — '+(tabelas[x.tabela]||x.tabela));
+
+elemento(a,'p',
+new Date(x.criado_em)
+.toLocaleString('pt-BR'));
+
+elemento(a,'p','Responsável: '+
+(nomes.get(x.usuario_id)||
+x.usuario_id||
+'Sistema ou banco de dados'));
+
+const dados=x.dados_novos||
+x.dados_anteriores||{};
+
+const descricao=dados.descricao||
+dados.nome||dados.investidor||
+dados.nome_arquivo||'';
+
+if(descricao)
+elemento(a,'p',descricao);
+
+if(dados.valor!=null)
+elemento(a,'p','Valor: '+
+moeda(centavos(dados.valor)));
+
+const detalhes=elemento(a,'details');
+
+elemento(detalhes,'summary',
+'Consultar detalhes da movimentação');
+
+if(x.dados_anteriores){
+elemento(detalhes,'h3',
+'Informações anteriores');
+
+const pre=elemento(detalhes,'pre',
+JSON.stringify(x.dados_anteriores,null,2));
+
+pre.style.whiteSpace='pre-wrap';
+pre.style.overflowWrap='anywhere';
+}
+
+if(x.dados_novos){
+elemento(detalhes,'h3',
+'Informações novas');
+
+const pre=elemento(detalhes,'pre',
+JSON.stringify(x.dados_novos,null,2));
+
+pre.style.whiteSpace='pre-wrap';
+pre.style.overflowWrap='anywhere';
+}
+}
+}
+
+filtro.onchange=mostrarAuditoria;
+mostrarAuditoria();
+
+painelAudit.scrollIntoView({
+behavior:'smooth'
+});
+}
+
+})();
+</script>
