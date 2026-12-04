@@ -1,156 +1,369 @@
-<!doctype html><html lang="pt-BR">
-<meta charset="utf-8">
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>IMOB 5.0 Premium — leitura</title>
+<title>IMOB Control Pro 5.1 Premium</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
-body{background:#0b1220;color:#e2e8f0;font:16px system-ui;max-width:1050px;margin:auto;padding:16px}
+body{background:#0b1220;color:#e2e8f0;font:16px system-ui;max-width:1100px;margin:auto;padding:16px}
+h1,h2,h3,strong{color:#6ee7b7}
 section,article{background:#152236;border:1px solid #334155;border-radius:14px;padding:16px;margin:12px 0}
-h1,h2,strong{color:#6ee7b7}
-input,button,select{font:inherit;padding:12px;border-radius:8px;width:100%;margin:6px 0}
-input,select{background:#0b1220;color:white;border:1px solid #64748b}
-button{background:#6ee7b7;color:#10251f;border:0;font-weight:bold}
+input,button,select,textarea{font:inherit;width:100%;padding:12px;margin:6px 0;border-radius:8px}
+input,select,textarea{background:#0b1220;color:white;border:1px solid #64748b}
+button{background:#6ee7b7;color:#10251f;font-weight:bold;border:0;cursor:pointer}
 button:disabled{opacity:.5}
+button.danger{background:#ef4444;color:white}
+button.secondary{background:#334155;color:white}
 [hidden]{display:none!important}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
-.grid article{margin:0}
-.grid strong{display:block;font-size:21px}
-p{overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.grid article{margin:0;min-width:0}
+.grid strong{display:block;font-size:clamp(18px,4vw,24px);overflow-wrap:anywhere}
 progress{width:100%;accent-color:#6ee7b7}
 small{color:#cbd5e1}
+p{overflow-wrap:anywhere}
+#status{white-space:pre-wrap}
+@media(max-width:480px){.grid{grid-template-columns:1fr 1fr}.grid article{padding:10px}}
 </style>
-<h1>IMOB CONTROL PRO 5.0</h1>
-<p>Premium Online • etapa de leitura</p>
+</head>
+<body>
+<h1>IMOB CONTROL PRO 5.1</h1>
+<p>Premium Online</p>
 <section id="login">
-<form id="form">
-<label>E-mail<input id="email" type="email" required autocomplete="username"></label>
-<label>Senha<input id="password" type="password" required autocomplete="current-password"></label>
+<form id="loginForm">
+<label>E-mail</label>
+<input id="email" type="email" required autocomplete="username">
+<label>Senha</label>
+<input id="senha" type="password" required autocomplete="current-password">
 <button>Entrar</button>
 </form>
 </section>
 <p id="status" role="status"></p>
-<main id="panel" hidden>
+<main id="painel" hidden>
+<p id="perfil"></p>
 <button id="refresh">Atualizar dados</button>
-<label>Imóvel<select id="home"></select></label>
-<div id="data"></div>
-<button id="logout">Sair</button>
+<label>Imóvel</label>
+<select id="imovel"></select>
+<div id="resumo"></div>
+<section id="formBox" hidden>
+<h2 id="formTitle">Nova despesa</h2>
+<form id="despesaForm">
+<label>Descrição</label>
+<input id="descricao" required maxlength="250">
+<label>Categoria</label>
+<select id="categoria">
+<option>Aquisição</option>
+<option>Documentação</option>
+<option>Impostos</option>
+<option>Reforma</option>
+<option>Materiais</option>
+<option>Mão de obra</option>
+<option>Transporte</option>
+<option>Outros</option>
+</select>
+<label>Valor (R$)</label>
+<input id="valor" type="number" min="0.01" step="0.01" required>
+<label>Data</label>
+<input id="dataDespesa" type="date" required>
+<label>Fornecedor</label>
+<input id="fornecedor">
+<label>Observação</label>
+<textarea id="observacao"></textarea>
+<button>Salvar despesa</button>
+<button type="button" class="secondary" id="cancelar">Limpar formulário</button>
+</form>
+</section>
+<section id="anexoBox" hidden>
+<h2>Anexar comprovante</h2>
+<p id="anexoTitulo"></p>
+<input id="arquivo" type="file" accept="application/pdf,image/jpeg,image/png,image/webp">
+<button id="enviar">Enviar comprovante</button>
+<button class="secondary" id="fecharAnexo">Cancelar</button>
+</section>
+<section>
+<h2>Despesas</h2>
+<input id="busca" placeholder="Pesquisar despesas">
+<div id="lista"></div>
+</section>
+<button id="sair">Sair</button>
 </main>
 <script>
 'use strict';
-const base='https://vpgwnvfnupaocwewjlea.supabase.co',key='sb_publishable_XrOK59gbJTBCVxXwmpvNSg_d8pblXy2';
-const $=x=>document.getElementById(x),money=x=>(x/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),c=x=>Math.round(Number(x)*100);
-let token='',homes=[],expenses=[],busy=false;
-function status(x){$('status').textContent=x}
-async function req(path,opts={}){
-let r=await fetch(base+path,{...opts,headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})}});
-let d=await r.json();
-if(!r.ok)throw Error(d.message||d.msg||d.error_description||'HTTP '+r.status);
-return d
+const db=supabase.createClient(
+'https://vpgwnvfnupaocwewjlea.supabase.co',
+'sb_publishable_XrOK59gbJTBCVxXwmpvNSg_d8pblXy2',
+{auth:{persistSession:false}}
+);
+const $=id=>document.getElementById(id);
+const moeda=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const centavos=n=>Math.round(Number(n)*100);
+let usuario=null,perfil=null,imoveis=[],despesas=[],comprovantes=[];
+let editando=null,anexando=null,ocupado=false;
+function msg(t){$('status').textContent=t}
+function admin(){return perfil?.ativo===true&&perfil.perfil==='administrador'}
+function operador(){return admin()||(perfil?.ativo===true&&perfil.perfil==='operador')}
+function elemento(p,t,v=''){
+const e=document.createElement(t);
+e.textContent=v;p.appendChild(e);return e
 }
-function add(p,t,v){
-let e=document.createElement(t);
-e.textContent=v;p.append(e);return e
+function botao(p,t,fn,classe=''){
+const b=elemento(p,'button',t);
+b.type='button';b.className=classe;
+b.onclick=()=>executar(fn);
+return b
 }
-function metric(p,n,v){
-let a=add(p,'article','');
-add(a,'small',n);add(a,'strong',money(v))
+function verificar(r){
+if(r.error)throw new Error(r.error.message);
+return r.data
+}
+async function executar(fn){
+if(ocupado)return;
+ocupado=true;
+try{await fn()}
+catch(e){msg('Atenção: '+e.message)}
+finally{ocupado=false}
+}
+function atual(){
+return imoveis.find(x=>x.id===$('imovel').value)
+}
+function registros(){
+return despesas.filter(x=>x.imovel_id===$('imovel').value)
+}
+async function todos(tabela){
+let resultado=[];
+for(let inicio=0;;inicio+=500){
+const parte=verificar(await db.from(tabela).select('*').order('id').range(inicio,inicio+499));
+resultado.push(...parte);
+if(parte.length<500)return resultado
+}
+}
+async function carregar(){
+const selecionado=$('imovel').value;
+perfil=verificar(await db.from('usuarios').select('nome,perfil,ativo').eq('id',usuario.id).single());
+if(!perfil.ativo)throw Error('Usuário inativo');
+$('perfil').textContent=perfil.nome+' • '+perfil.perfil;
+[imoveis,despesas,comprovantes]=await Promise.all([
+todos('imoveis'),todos('despesas'),todos('comprovantes')
+]);
+$('imovel').replaceChildren();
+for(const h of imoveis){
+const o=elemento($('imovel'),'option',h.nome);
+o.value=h.id
+}
+if(imoveis.some(h=>h.id===selecionado))$('imovel').value=selecionado;
+$('formBox').hidden=!operador()||!atual();
+render();
+msg('Dados atualizados • '+new Date().toLocaleTimeString('pt-BR'))
+}
+function indicador(p,n,v){
+const a=elemento(p,'article');
+elemento(a,'small',n);
+elemento(a,'strong',moeda(v))
 }
 function render(){
-let p=$('data');p.replaceChildren();
-let h=homes.find(x=>x.id===$('home').value);
-if(!h){add(p,'p','Nenhum imóvel disponível');return}
-let rows=expenses.filter(x=>x.imovel_id===h.id),cost=rows.reduce((s,x)=>s+c(x.valor),0),sale=c(h.valor_venda),meta=h.dados_complementares||{},inv=Array.isArray(meta.investors)&&meta.unidade_investidores==='centavos'?meta.investors:[],capital=inv.reduce((s,x)=>s+Number(x[1]),0),fees=Number(meta.fees||0);
-add(p,'h2',h.nome);
-let g=add(p,'div','');g.className='grid';
-metric(g,'Despesas',cost);
-metric(g,'Venda prevista',sale);
-metric(g,'Resultado projetado',sale-cost-fees);
+const p=$('resumo');p.replaceChildren();
+const h=atual();
+if(!h){elemento(p,'p','Nenhum imóvel cadastrado');listar();return}
+const rows=registros();
+const custo=rows.reduce((s,x)=>s+centavos(x.valor),0);
+const venda=centavos(h.valor_venda||0);
+const meta=h.dados_complementares||{};
+const inv=Array.isArray(meta.investors)&&meta.unidade_investidores==='centavos'?meta.investors:[];
+const capital=inv.reduce((s,x)=>s+Number(x[1]),0);
+const taxas=Number(meta.fees||0);
+elemento(p,'h2',h.nome);
+const g=elemento(p,'div');g.className='grid';
+indicador(g,'Despesas',custo);
+indicador(g,'Venda prevista',venda);
+indicador(g,'Resultado projetado',venda-custo-taxas);
 if(inv.length){
-metric(g,'Capital investido',capital);
-metric(g,'Capital menos despesas',capital-cost)
+indicador(g,'Capital investido',capital);
+indicador(g,'Capital disponível',capital-custo)
 }
-let a=add(p,'section','');
-add(a,'h2','Investidores');
-if(!inv.length)add(a,'p','Investidores indisponíveis ou unidade não confirmada.');
-for(let [n,v] of inv){
-add(a,'p',n+' — '+money(v)+' • '+(capital?(100*v/capital).toFixed(2):'0')+'%');
-let bar=add(a,'progress','');bar.max=capital||1;bar.value=v
+const a=elemento(p,'section');
+elemento(a,'h2','Investidores');
+for(const [nome,v] of inv){
+elemento(a,'p',nome+' — '+moeda(v)+' • '+(capital?100*v/capital:0).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%');
+const b=elemento(a,'progress');b.max=capital||1;b.value=v
 }
-let b=add(p,'section','');
-add(b,'h2','Simulador de venda');
-let label=add(b,'label','Preço de venda (R$)');
-let price=add(label,'input','');
-price.type='number';price.min=0;price.step='0.01';price.value=sale/100;
-let l=add(b,'label','Custos adicionais de venda (R$)');
-let fee=add(l,'input','');
-fee.type='number';fee.min=0;fee.step='0.01';fee.value=fees/100;
-let out=add(b,'p','');
+if(!inv.length)elemento(a,'p','Nenhum investidor com unidade monetária confirmada.');
+const s=elemento(p,'section');
+elemento(s,'h2','Simulador de venda');
+elemento(s,'label','Preço de venda (R$)');
+const preco=elemento(s,'input');
+preco.type='number';preco.min=0;preco.step='.01';preco.value=venda/100;
+elemento(s,'label','Custos adicionais (R$)');
+const extra=elemento(s,'input');
+extra.type='number';extra.min=0;extra.step='.01';extra.value=taxas/100;
+const resultado=elemento(s,'h3');
 function sim(){
-out.textContent=price.value!==''&&fee.value!==''&&price.validity.valid&&fee.validity.valid?'Resultado simulado: '+money(c(price.value)-cost-c(fee.value)):'Informe valores válidos.'
+resultado.textContent=preco.value!==''&&extra.value!==''&&preco.validity.valid&&extra.validity.valid?'Resultado: '+moeda(centavos(preco.value)-custo-centavos(extra.value)):'Informe valores válidos'
 }
-price.oninput=fee.oninput=sim;sim();
-let d=add(p,'section','');
-add(d,'h2','Despesas ('+rows.length+')');
-let cats={};
-for(let x of rows){
-let k=x.categoria||'Sem categoria';
-cats[k]=(cats[k]||0)+c(x.valor)
+preco.oninput=extra.oninput=sim;sim();
+const c=elemento(p,'section');
+elemento(c,'h2','Despesas por categoria');
+const grupos=new Map();
+for(const x of rows){
+const k=x.categoria||'Sem categoria';
+grupos.set(k,(grupos.get(k)||0)+centavos(x.valor))
 }
-for(let [n,v] of Object.entries(cats)){
-add(d,'p',n+' — '+money(v));
-let bar=add(d,'progress','');
-bar.max=cost>0?cost:1;bar.value=Math.max(0,v)
+for(const [k,v] of grupos){
+elemento(c,'p',k+' — '+moeda(v));
+const b=elemento(c,'progress');b.max=Math.max(custo,1);b.value=Math.max(v,0)
 }
-for(let x of rows)add(d,'p',x.descricao+' — '+money(c(x.valor))+(x.data_despesa?' • '+x.data_despesa:''));
+listar()
 }
-async function load(){
-let selected=$('home').value;
-let [h,e]=await Promise.all([
-req('/rest/v1/imoveis?select=id,nome,valor_venda,dados_complementares&order=nome'),
-req('/rest/v1/despesas?select=id,imovel_id,descricao,categoria,valor,data_despesa&order=data_despesa.desc.nullslast,id')
-]);
-homes=h;expenses=e;
-$('home').replaceChildren();
-for(let x of h){
-let o=add($('home'),'option',x.nome);o.value=x.id
+function listar(){
+const p=$('lista');p.replaceChildren();
+const busca=$('busca').value.toLowerCase();
+const rows=registros().sort((a,b)=>(b.data_despesa||'').localeCompare(a.data_despesa||''));
+elemento(p,'h3',rows.length+' despesas cadastradas');
+for(const x of rows){
+if(!String(x.descricao).toLowerCase().includes(busca))continue;
+const a=elemento(p,'article');
+elemento(a,'strong',x.descricao+' — '+moeda(centavos(x.valor)));
+elemento(a,'p',(x.data_despesa||'Sem data')+' • '+(x.categoria||'Sem categoria'));
+if(x.fornecedor)elemento(a,'p','Fornecedor: '+x.fornecedor);
+if(x.observacao)elemento(a,'p',x.observacao);
+const anexos=comprovantes.filter(y=>y.despesa_id===x.id);
+for(const y of anexos){
+botao(a,'Baixar: '+y.nome_arquivo,async()=>{
+const blob=verificar(await db.storage.from('comprovantes').download(y.caminho));
+const url=URL.createObjectURL(blob);
+const link=document.createElement('a');
+link.href=url;link.download=y.nome_arquivo;link.click();
+setTimeout(()=>URL.revokeObjectURL(url),60000)
+},'secondary')
 }
-if(h.some(x=>x.id===selected))$('home').value=selected;
-render();
-status('Consulta concluída. Nenhum dado alterado.')
+if(operador())botao(a,'Anexar comprovante',()=>{
+anexando=x.id;
+$('anexoTitulo').textContent=x.descricao;
+$('anexoBox').hidden=false;
+$('anexoBox').scrollIntoView()
+});
+if(admin()){
+botao(a,'Editar',()=>editar(x),'secondary');
+if(!anexos.length)botao(a,'Excluir',async()=>{
+if(!confirm('Excluir definitivamente '+x.descricao+'?'))return;
+const links=verificar(await db.from('comprovantes').select('id').eq('despesa_id',x.id).limit(1));
+if(links.length)throw Error('Despesa possui comprovantes');
+const r=verificar(await db.from('despesas').delete().eq('id',x.id).select('id'));
+if(r.length!==1)throw Error('Exclusão não confirmada');
+await carregar()
+},'danger')
 }
-function clear(){
-token='';homes=[];expenses=[];
-$('data').replaceChildren();
-$('home').replaceChildren();
-$('panel').hidden=true;
-$('login').hidden=false;
-$('password').value=''
 }
-$('form').onsubmit=async e=>{
+}
+function limpar(){
+editando=null;
+$('despesaForm').reset();
+const hoje=new Date();
+$('dataDespesa').value=new Date(hoje.getTime()-hoje.getTimezoneOffset()*60000).toISOString().slice(0,10);
+$('formTitle').textContent='Nova despesa'
+}
+function editar(x){
+if(!admin())return;
+editando=x.id;
+$('formTitle').textContent='Editar despesa';
+$('descricao').value=x.descricao;
+$('categoria').value=x.categoria||'Outros';
+if(!$('categoria').value)$('categoria').value='Outros';
+$('valor').value=x.valor;
+$('dataDespesa').value=x.data_despesa||'';
+$('fornecedor').value=x.fornecedor||'';
+$('observacao').value=x.observacao||'';
+$('formBox').scrollIntoView()
+}
+$('despesaForm').onsubmit=e=>{
 e.preventDefault();
-if(busy)return;
-busy=true;
-try{
-let d=await req('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:$('email').value,password:$('password').value})});
-token=d.access_token;
-await load();
-$('password').value='';
+executar(async()=>{
+if(!operador()||!atual())throw Error('Sem autorização');
+const dados={
+imovel_id:atual().id,
+descricao:$('descricao').value.trim(),
+categoria:$('categoria').value,
+valor:centavos($('valor').value)/100,
+data_despesa:$('dataDespesa').value,
+fornecedor:$('fornecedor').value.trim(),
+observacao:$('observacao').value.trim()
+};
+if(!dados.descricao||!Number.isFinite(dados.valor)||dados.valor<=0)throw Error('Dados inválidos');
+let r;
+if(editando){
+if(!admin())throw Error('Sem autorização');
+r=verificar(await db.from('despesas').update(dados).eq('id',editando).select('id'))
+}else{
+r=verificar(await db.from('despesas').insert({...dados,criado_por:usuario.id}).select('id'))
+}
+if(r.length!==1)throw Error('Gravação não confirmada');
+limpar();
+msg('Despesa salva com sucesso');
+await carregar()
+})
+};
+$('enviar').onclick=()=>executar(async()=>{
+if(!operador()||!anexando)throw Error('Sem autorização');
+const f=$('arquivo').files[0];
+if(!f)throw Error('Selecione um arquivo');
+const tipos={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
+if(!tipos[f.type]||f.size>10485760)throw Error('Use PDF, JPG, PNG ou WEBP até 10 MB');
+const caminho=anexando+'/'+crypto.randomUUID()+'.'+tipos[f.type];
+verificar(await db.storage.from('comprovantes').upload(caminho,f,{contentType:f.type,upsert:false}));
+const r=await db.from('comprovantes').insert({
+despesa_id:anexando,
+nome_arquivo:f.name,
+caminho,
+tipo_arquivo:f.type,
+criado_por:usuario.id
+});
+if(r.error){
+if(admin())await db.storage.from('comprovantes').remove([caminho]);
+throw Error('Arquivo enviado, mas vínculo não confirmado: '+r.error.message+' • '+caminho)
+}
+$('arquivo').value='';
+$('anexoBox').hidden=true;
+anexando=null;
+await carregar()
+});
+$('loginForm').onsubmit=e=>{
+e.preventDefault();
+executar(async()=>{
+const d=verificar(await db.auth.signInWithPassword({
+email:$('email').value,
+password:$('senha').value
+}));
+usuario=d.user;
+try{await carregar()}
+catch(e){await db.auth.signOut();usuario=null;throw e}
+$('senha').value='';
 $('login').hidden=true;
-$('panel').hidden=false
-}catch(e){clear();status(e.message)}
-finally{busy=false}
+$('painel').hidden=false;
+limpar()
+})
 };
-$('refresh').onclick=async()=>{
-if(busy)return;
-busy=true;
-try{await load()}
-catch(e){status('Falha na atualização: '+e.message)}
-finally{busy=false}
+$('refresh').onclick=()=>executar(carregar);
+$('imovel').onchange=()=>{
+limpar();anexando=null;
+$('anexoBox').hidden=true;render()
 };
-$('home').onchange=render;
-$('logout').onclick=()=>{
-if(busy)return;
-clear();status('Sessão local encerrada.')
+$('busca').oninput=listar;
+$('cancelar').onclick=limpar;
+$('fecharAnexo').onclick=()=>{
+anexando=null;$('arquivo').value='';
+$('anexoBox').hidden=true
 };
+$('sair').onclick=()=>executar(async()=>{
+verificar(await db.auth.signOut());
+usuario=null;perfil=null;
+imoveis=[];despesas=[];comprovantes=[];
+location.reload()
+});
+setInterval(()=>{
+if(usuario&&!ocupado&&!editando&&!anexando&&!document.hidden&&!$('descricao').value&&!$('valor').value&&!$('fornecedor').value&&!$('observacao').value&&!$('resumo').contains(document.activeElement)){
+executar(carregar)
+}
+},60000);
 </script>
+</body>
 </html>
