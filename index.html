@@ -209,6 +209,25 @@ grafico('Participação dos investidores',inv.map(x=>[String(x[0]),Number(x[1])]
 const categoriasGrafico=new Map();
 rows.forEach(x=>{const k=x.categoria||'Sem categoria';categoriasGrafico.set(k,(categoriasGrafico.get(k)||0)+centavos(x.valor));});
 grafico('Despesas por categoria',[...categoriasGrafico].sort((a,b)=>b[1]-a[1]),false);
+grafico('Composição dos custos',[['Aquisição',categoriasGrafico.get('Aquisição')||0],['Demais despesas',custo-(categoriasGrafico.get('Aquisição')||0)]],true);
+const comparativo=elemento(gg,'article');comparativo.className='grafico-card';elemento(comparativo,'h3','Capital, despesas e venda');
+const valoresComparacao=[['Capital investido',capital],['Despesas realizadas',custo],['Venda prevista',venda]];
+const escala=Math.max(1,...valoresComparacao.map(x=>x[1]));
+valoresComparacao.forEach((x,i)=>{elemento(comparativo,'p',x[0]+' — '+moeda(x[1]));const b=elemento(comparativo,'div');b.className='grafico-barra';const f=elemento(b,'div');f.style.width=Math.max(0,100*x[1]/escala)+'%';f.style.background=cores[i];});
+elemento(comparativo,'small','Diferença capital − despesas: '+moeda(capital-custo)+' (a conciliar)');
+const maiores=rows.slice().sort((a,b)=>centavos(b.valor)-centavos(a.valor)).slice(0,5);
+grafico('Cinco maiores despesas',maiores.map(x=>[x.descricao,centavos(x.valor)]),false);
+const idsComprovados=new Set(comprovantes.map(x=>x.despesa_id));
+const com=rows.filter(x=>idsComprovados.has(x.id)).length;
+const doc=elemento(gg,'article');doc.className='grafico-card';elemento(doc,'h3','Cobertura de comprovantes');
+elemento(doc,'p',com+' de '+rows.length+' despesas com comprovante vinculado');
+const dbarr=elemento(doc,'div');dbarr.className='grafico-barra';const df=elemento(dbarr,'div');df.style.width=(rows.length?100*com/rows.length:0)+'%';df.style.background='#34d399';
+elemento(doc,'p',(rows.length-com)+' despesas sem comprovante');
+const meses=new Map();let semData=0;
+rows.forEach(x=>{if(!x.data_despesa){semData++;return;}const k=x.data_despesa.slice(0,7);meses.set(k,(meses.get(k)||0)+centavos(x.valor));});
+grafico('Despesas mensais com data',[...meses].sort((a,b)=>a[0].localeCompare(b[0])),false);
+elemento(gg.lastElementChild,'small',semData+' despesas sem data, excluídas do gráfico mensal.');
+
 const a=elemento(p,'section');
 elemento(a,'h2','Investidores');
 for(const [nome,v] of inv){
@@ -229,11 +248,17 @@ const faixa=elemento(s,'input');faixa.type='range';faixa.min=0;faixa.max=Math.ma
 const limites=elemento(s,'small');limites.textContent='R$ 0 — '+moeda(Number(faixa.max)*100);
 const resultado=elemento(s,'h3');
 const retorno=elemento(s,'p');
+const composicaoVenda=elemento(s,'div');composicaoVenda.className='grafico-barra';composicaoVenda.style.display='flex';
+const parteCusto=elemento(composicaoVenda,'div');parteCusto.style.background='#38bdf8';
+const parteLucro=elemento(composicaoVenda,'div');parteLucro.style.background='#34d399';
+const legendaVenda=elemento(s,'small');
+
 const visual=elemento(s,'div');visual.className='grafico-barra';const preenchimento=elemento(visual,'div');
 function sim(){
-if(preco.value===''||extra.value===''||!preco.validity.valid||!extra.validity.valid){resultado.textContent='Informe valores válidos';retorno.textContent='';preenchimento.style.width='0%';return;}
+if(preco.value===''||extra.value===''||!preco.validity.valid||!extra.validity.valid){resultado.textContent='Informe valores válidos';retorno.textContent='';preenchimento.style.width='0%';parteCusto.style.width='0%';parteLucro.style.width='0%';legendaVenda.textContent='';return;}
 const receita=centavos(preco.value),gastos=custo+centavos(extra.value),lucro=receita-gastos;
 resultado.textContent='Resultado: '+moeda(lucro);
+const base=Math.max(1,receita,gastos);parteCusto.style.width=(100*gastos/base)+'%';parteLucro.style.width=(100*Math.max(0,lucro)/base)+'%';legendaVenda.textContent='Custos: '+moeda(gastos)+' | '+(lucro>=0?'Lucro: ':'Prejuízo: ')+moeda(Math.abs(lucro));
 retorno.textContent='Rentabilidade: '+(gastos>0?(100*lucro/gastos).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%':'—');
 preenchimento.style.width=(receita>0?Math.min(100,100*Math.abs(lucro)/receita):0)+'%';preenchimento.style.background=lucro>=0?'#34d399':'#fb7185';
 }
