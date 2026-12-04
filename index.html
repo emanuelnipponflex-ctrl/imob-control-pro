@@ -236,10 +236,12 @@ elemento(a,'p',nome+' — '+moeda(v)+' • '+(capital?100*v/capital:0).toLocaleS
 const b=elemento(a,'progress');b.max=capital||1;b.value=v
 }
 if(!inv.length)elemento(a,'p','Nenhum investidor com unidade monetária confirmada.');
-const estadoSim=simulacoesVenda.get(h.id)||{preco:venda/100,extra:taxas/100,comissao:0};
+const chaveSim='imob.sim.v2.'+usuario.id+'.'+h.id;
+let salvoSim=null;try{salvoSim=JSON.parse(sessionStorage.getItem(chaveSim)||'null')}catch(e){}
+const estadoSim=simulacoesVenda.get(h.id)||salvoSim||{preco:venda/100,extra:taxas/100,comissao:0};
 const s=elemento(p,'section');
 s.id='simuladorVenda';
-elemento(s,'h2','Simulador de venda');
+elemento(s,'h2','Simulador de venda');elemento(s,'small','Comissão 0–10% • Simulação preservada nesta aba • Atualização 10.2');
 elemento(s,'label','Preço de venda (R$)');
 const preco=elemento(s,'input');
 preco.type='number';preco.min=0;preco.step='.01';preco.value=estadoSim.preco;
@@ -252,8 +254,8 @@ const limites=elemento(s,'small');limites.textContent='R$ 0 — '+moeda(Number(f
 elemento(s,'h3','Comissão do corretor (%)');
 const percentual=elemento(s,'strong','0%');
 const comissao=elemento(s,'input');comissao.type='range';comissao.min=0;comissao.max=10;comissao.step=0.1;comissao.value=estadoSim.comissao;comissao.style.touchAction='pan-y';comissao.style.height='44px';comissao.style.accentColor='#6ee7b7';
-const atalhos=elemento(s,'div');atalhos.style.cssText='display:grid;grid-template-columns:repeat(6,1fr);gap:4px';
-for(let n=0;n<=5;n++){const b=elemento(atalhos,'button',n+'%');b.type='button';b.style.padding='8px 0';b.onclick=()=>{comissao.value=n;sim()};}
+const atalhos=elemento(s,'div');atalhos.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(48px,1fr));gap:4px';
+for(let n=0;n<=10;n++){const b=elemento(atalhos,'button',n+'%');b.type='button';b.style.padding='8px 0';b.onclick=()=>{comissao.value=n;sim()};}
 const valorComissao=elemento(s,'p');
 const vendaLiquida=elemento(s,'p');
 const resultado=elemento(s,'h3');
@@ -266,7 +268,7 @@ const legendaVenda=elemento(s,'small');
 const visual=elemento(s,'div');visual.className='grafico-barra';const preenchimento=elemento(visual,'div');
 function sim(){
 if(preco.value===''||extra.value===''||!preco.validity.valid||!extra.validity.valid){resultado.textContent='Informe valores válidos';retorno.textContent='';preenchimento.style.width='0%';parteCusto.style.width='0%';parteComissao.style.width='0%';valorComissao.textContent='';vendaLiquida.textContent='';parteLucro.style.width='0%';legendaVenda.textContent='';return;}
-simulacoesVenda.set(h.id,{preco:preco.value,extra:extra.value,comissao:comissao.value});
+const novoEstado={preco:preco.value,extra:extra.value,comissao:comissao.value};simulacoesVenda.set(h.id,novoEstado);try{sessionStorage.setItem(chaveSim,JSON.stringify(novoEstado))}catch(e){}
 const receita=centavos(preco.value),corretagem=Math.round(receita*Number(comissao.value)/100),gastos=custo+centavos(extra.value)+corretagem,lucro=receita-gastos;
 percentual.textContent=Number(comissao.value).toLocaleString('pt-BR')+'%';for(const b of atalhos.children){b.style.opacity=Number(b.textContent.replace('%',''))===Number(comissao.value)?'1':'0.65';}
 valorComissao.textContent='Comissão do corretor: '+moeda(corretagem);
@@ -442,6 +444,7 @@ imoveis=[];despesas=[];comprovantes=[];
 location.reload()
 });
 function sincronizarSeguro(){
+const simulador=$('simuladorVenda');if(simulador){const rect=simulador.getBoundingClientRect();if(rect.bottom>0&&rect.top<window.innerHeight)return;}
 if(usuario&&!ocupado&&!editando&&!anexando&&!document.hidden&&!$('descricao').value&&!$('valor').value&&!$('fornecedor').value&&!$('observacao').value&&!$('resumo').contains(document.activeElement)){
 executar(carregar);
 }
