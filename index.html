@@ -1203,3 +1203,142 @@ behavior:'smooth'
 
 })();
 </script>
+
+<script>
+(()=>{
+const painel=document.createElement('section');
+painel.hidden=true;
+
+const titulo=document.createElement('h2');
+titulo.textContent='Cadastrar novo usuário';
+painel.appendChild(titulo);
+
+const campos={};
+
+for(const [id,label,tipo] of [
+['nome','Nome completo','text'],
+['email','E-mail','email'],
+['senha','Senha inicial','password']
+]){
+const l=document.createElement('label');
+l.textContent=label;
+painel.appendChild(l);
+
+const c=document.createElement('input');
+c.type=tipo;
+c.autocomplete='off';
+if(id==='senha')c.autocomplete='new-password';
+painel.appendChild(c);
+campos[id]=c;
+}
+
+const l=document.createElement('label');
+l.textContent='Perfil de acesso';
+painel.appendChild(l);
+
+const perfil=document.createElement('select');
+
+for(const [v,t] of [
+['operador','Operador'],
+['consulta','Consulta'],
+['administrador','Administrador']
+]){
+const o=document.createElement('option');
+o.value=v;
+o.textContent=t;
+perfil.appendChild(o);
+}
+
+painel.appendChild(perfil);
+
+const status=document.createElement('p');
+painel.appendChild(status);
+
+const salvar=document.createElement('button');
+salvar.textContent='Cadastrar usuário';
+painel.appendChild(salvar);
+
+salvar.onclick=async()=>{
+if(!admin())return;
+
+const nome=campos.nome.value.trim();
+const email=campos.email.value.trim();
+const senha=campos.senha.value;
+
+if(!nome||!email||senha.length<8){
+status.textContent='Preencha todos os campos. Senha mínima de 8 caracteres.';
+return;
+}
+
+if(!confirm('Confirmar cadastro de '+nome+'?'))return;
+
+salvar.disabled=true;
+status.textContent='Cadastrando...';
+
+try{
+const {data:s}=await db.auth.getSession();
+
+if(!s.session)throw Error('Sessão inválida');
+
+const {data,error}=await db.functions.invoke(
+'criar-usuario',{
+headers:{
+Authorization:'Bearer '+s.session.access_token
+},
+body:{
+nome,email,senha,
+perfil:perfil.value
+}
+});
+
+if(error)throw error;
+if(data?.erro)throw Error(data.erro);
+
+status.textContent='Usuário cadastrado com sucesso!';
+
+for(const c of Object.values(campos))c.value='';
+
+}catch(e){
+status.textContent='Erro: '+e.message;
+}finally{
+salvar.disabled=false;
+}
+};
+
+const fechar=document.createElement('button');
+fechar.textContent='Fechar cadastro';
+fechar.onclick=()=>{
+campos.senha.value='';
+painel.hidden=true;
+};
+painel.appendChild(fechar);
+
+document.body.appendChild(painel);
+
+const abrir=document.createElement('button');
+abrir.textContent='Cadastrar novo usuário';
+
+abrir.onclick=()=>{
+if(!admin())return;
+painel.hidden=false;
+painel.scrollIntoView({behavior:'smooth'});
+};
+
+function integrar(){
+const b=[...document.querySelectorAll('button')]
+.find(x=>x.textContent.trim()==='Atualizar usuários');
+
+if(b&&admin()&&!abrir.isConnected){
+b.after(abrir);
+}
+
+if(!admin()){
+abrir.remove();
+painel.hidden=true;
+campos.senha.value='';
+}
+}
+
+setInterval(integrar,1000);
+})();
+</script>
