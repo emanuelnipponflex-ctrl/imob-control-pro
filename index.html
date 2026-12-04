@@ -573,3 +573,316 @@ alert(t);
 
 })();
 </script>
+<script>
+(function(){
+'use strict';
+
+let aportes=[];
+let imovelAberto=null;
+
+const painel=document.createElement('section');
+painel.hidden=true;
+$('resumo').after(painel);
+
+botao($('menuPremium'),'Imóveis e investidores',
+async()=>{
+await abrirGestao();
+});
+
+function campo(p,n,t='text',v=''){
+elemento(p,'label',n);
+const i=elemento(p,'input');
+i.type=t;
+i.value=v;
+if(t==='number'){
+i.min='0';
+i.step='0.01';
+}
+return i;
+}
+
+function nomeChave(n){
+return String(n).trim()
+.normalize('NFC').toLowerCase();
+}
+
+function investidores(h){
+const m=h.dados_complementares||{};
+const mapa=new Map();
+
+function somar(n,v){
+const k=nomeChave(n);
+const a=mapa.get(k)||{nome:n,valor:0};
+a.valor+=Number(v);
+mapa.set(k,a);
+}
+
+if(m.unidade_investidores==='centavos'
+&&Array.isArray(m.investors)){
+m.investors.forEach(x=>somar(x[0],x[1]));
+}
+
+aportes.filter(a=>a.imovel_id===h.id)
+.forEach(a=>somar(a.investidor,
+centavos(a.valor)));
+
+return [...mapa.values()];
+}
+
+const carregarAnterior=carregar;
+
+carregar=async function(){
+aportes=await todos('aportes');
+await carregarAnterior();
+};
+
+const renderAnterior=render;
+
+render=function(){
+const originais=imoveis;
+
+try{
+imoveis=originais.map(h=>({
+...h,
+dados_complementares:{
+...h.dados_complementares,
+unidade_investidores:'centavos',
+investors:investidores(h)
+.map(x=>[x.nome,x.valor])
+}
+}));
+
+renderAnterior();
+}finally{
+imoveis=originais;
+}
+
+if(!painel.hidden){
+painel.hidden=true;
+}
+};
+
+$('refresh').onclick=()=>executar(carregar);
+
+async function abrirGestao(){
+aportes=await todos('aportes');
+
+painel.replaceChildren();
+painel.hidden=false;
+
+elemento(painel,'h2',
+'Gestão de imóveis e investidores');
+
+botao(painel,'Fechar',()=>{
+painel.hidden=true;
+},'secondary');
+
+if(admin()){
+elemento(painel,'h3','Novo imóvel');
+
+const nome=campo(painel,'Nome do imóvel');
+const venda=campo(painel,
+'Venda prevista (R$)','number');
+
+botao(painel,'Cadastrar imóvel',async()=>{
+if(!admin())throw Error('Sem autorização');
+
+if(!nome.value.trim()||
+!venda.value||!venda.validity.valid)
+throw Error('Preencha os dados corretamente');
+
+if(!confirm('Cadastrar novo imóvel?'))return;
+
+const r=verificar(await db.from('imoveis')
+.insert({
+nome:nome.value.trim(),
+valor_venda:centavos(venda.value)/100,
+dados_complementares:{
+investors:[],
+unidade_investidores:'centavos',
+fees:0
+}
+}).select('id'));
+
+if(r.length!==1)
+throw Error('Cadastro não confirmado');
+
+await carregar();
+$('imovel').value=r[0].id;
+render();
+await abrirGestao();
+});
+}
+
+const h=atual();
+if(!h)return;
+
+imovelAberto=h.id;
+
+elemento(painel,'h2',h.nome);
+
+if(admin()){
+const nome=campo(painel,
+'Editar nome','text',h.nome);
+
+const venda=campo(painel,
+'Venda prevista (R$)','number',
+h.valor_venda||0);
+
+botao(painel,'Salvar imóvel',async()=>{
+if(!admin())throw Error('Sem autorização');
+
+if(!nome.value.trim()||
+!venda.value||!venda.validity.valid)
+throw Error('Dados inválidos');
+
+if(!confirm('Salvar alterações do imóvel?'))return;
+
+const r=verificar(await db.from('imoveis')
+.update({
+nome:nome.value.trim(),
+valor_venda:centavos(venda.value)/100
+}).eq('id',h.id).select('id'));
+
+if(r.length!==1)
+throw Error('Alteração não confirmada');
+
+await carregar();
+await abrirGestao();
+});
+}
+
+const inv=investidores(h);
+const total=inv.reduce((s,x)=>s+x.valor,0);
+
+const custo=registros().reduce(
+(s,x)=>s+centavos(x.valor),0);
+
+const lucro=centavos(h.valor_venda||0)
+-custo-Number(h.dados_complementares?.fees||0);
+
+elemento(painel,'h3',
+'Relatório por investidor');
+
+for(const x of inv){
+const a=elemento(painel,'article');
+const p=total?x.valor/total:0;
+
+elemento(a,'strong',x.nome);
+elemento(a,'p','Capital: '+moeda(x.valor));
+elemento(a,'p','Participação: '+
+(p*100).toFixed(2)+'%');
+elemento(a,'p','Lucro projetado: '+
+moeda(Math.round(lucro*p)));
+elemento(a,'p','Capital + lucro: '+
+moeda(x.valor+Math.round(lucro*p)));
+}
+
+if(admin()){
+elemento(painel,'h3','Registrar aporte');
+
+const escolha=elemento(painel,'select');
+
+const novo=elemento(escolha,'option',
+'Novo investidor');
+novo.value='';
+
+inv.forEach(x=>{
+const o=elemento(escolha,'option',x.nome);
+o.value=x.nome;
+});
+
+const nome=campo(painel,'Nome do investidor');
+
+escolha.onchange=()=>{
+nome.value=escolha.value;
+nome.readOnly=!!escolha.value;
+};
+
+const valor=campo(painel,
+'Valor do aporte (R$)','number');
+
+const data=campo(painel,'Data','date');
+
+const hoje=new Date();
+data.value=new Date(hoje.getTime()
+-hoje.getTimezoneOffset()*60000)
+.toISOString().slice(0,10);
+
+elemento(painel,'label','Observação');
+const obs=elemento(painel,'textarea');
+
+botao(painel,'Registrar aporte',async()=>{
+if(!admin()||atual()?.id!==imovelAberto)
+throw Error('Operação não autorizada');
+
+const n=nome.value.trim();
+const v=centavos(valor.value);
+
+if(!n||!Number.isSafeInteger(v)||
+v<=0||!valor.validity.valid||
+!data.value||!data.validity.valid)
+throw Error('Preencha os dados corretamente');
+
+if(!confirm('Registrar '+moeda(v)+
+' para '+n+'? O aporte não poderá ser excluído pelo aplicativo.'))
+return;
+
+const existente=inv.find(
+x=>nomeChave(x.nome)===nomeChave(n));
+
+const r=verificar(await db.from('aportes')
+.insert({
+imovel_id:h.id,
+investidor:existente?existente.nome:n,
+valor:v/100,
+data_aporte:data.value,
+observacao:obs.value.trim(),
+criado_por:usuario.id
+}).select('id'));
+
+if(r.length!==1)
+throw Error('Aporte não confirmado');
+
+await carregar();
+await abrirGestao();
+msg('Aporte registrado com sucesso');
+});
+}
+
+elemento(painel,'h3','Histórico de aportes');
+
+const historico=aportes
+.filter(x=>x.imovel_id===h.id)
+.sort((a,b)=>b.data_aporte
+.localeCompare(a.data_aporte));
+
+if(!historico.length){
+elemento(painel,'p',
+'Nenhum novo aporte registrado.');
+}
+
+historico.forEach(x=>{
+const a=elemento(painel,'article');
+elemento(a,'strong',x.investidor+
+' — '+moeda(centavos(x.valor)));
+
+elemento(a,'p',
+x.data_aporte.split('-').reverse().join('/'));
+
+if(x.observacao)
+elemento(a,'p',x.observacao);
+});
+
+painel.scrollIntoView({behavior:'smooth'});
+}
+
+const atualizarImovel=$('imovel').onchange;
+
+$('imovel').onchange=()=>{
+painel.hidden=true;
+atualizarImovel();
+};
+
+})();
+</script>
