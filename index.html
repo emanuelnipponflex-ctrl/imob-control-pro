@@ -179,7 +179,7 @@ indicador(g,'Venda prevista',venda);
 indicador(g,'Resultado projetado',venda-custo-taxas);
 if(inv.length){
 indicador(g,'Capital investido',capital);
-indicador(g,'Capital disponível',capital-custo)
+indicador(g,'Diferença capital − despesas (a conciliar)',capital-custo)
 }
 const a=elemento(p,'section');
 elemento(a,'h2','Investidores');
@@ -761,7 +761,7 @@ await abrirGestao();
 const inv=investidores(h);
 const total=inv.reduce((s,x)=>s+x.valor,0);
 
-const custo=registros().reduce(
+const custo=despesas.filter(d=>d.imovel_id===h.id).reduce(
 (s,x)=>s+centavos(x.valor),0);
 
 const lucro=centavos(h.valor_venda||0)
