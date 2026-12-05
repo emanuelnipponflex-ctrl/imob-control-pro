@@ -1562,9 +1562,10 @@ mostrar();
 <script>
 (()=>{
 const painel=document.createElement('section');painel.hidden=true;$('resumo').before(painel);
-const menu=botao($('menuPremium'),'Atividades e notificações',()=>executar(abrir));
+const menu=botao($('menuPremium'),'Atividades e notificações',abrir);
 const anterior=render;
-render=function(){anterior();menu.hidden=!operador();if(!operador()){painel.hidden=true;painel.replaceChildren();return;}const pend=registros().filter(d=>!comprovantes.some(x=>x.despesa_id===d.id));menu.textContent='Atividades e notificações • '+pend.length+' sem comprovante';};
+let imovelAberto=null;let assinatura='';
+render=function(){anterior();if(!painel.hidden&&imovelAberto!==atual()?.id){painel.hidden=true;painel.replaceChildren();}menu.hidden=!operador();if(!operador()){painel.hidden=true;painel.replaceChildren();return;}const pend=registros().filter(d=>!comprovantes.some(x=>x.despesa_id===d.id));menu.textContent='Atividades e notificações • '+pend.length+' sem comprovante';};
 async function abrir(){
 if(!operador())throw Error('Sem autorização');
 const h=atual();if(!h)throw Error('Selecione um imóvel');
@@ -1575,10 +1576,10 @@ if(admin()){for(const u of verificar(await db.rpc('listar_usuarios_admin')))nome
 const nome=id=>nomes.get(id)||(id?'Usuário '+id.slice(0,8):'Não identificado');
 const data=x=>x?new Date(x).toLocaleString('pt-BR'):'Sem data';
 const corr=verificar(await db.from('correcoes_despesas').select('*').order('criado_em',{ascending:false})).filter(x=>ids.has(x.despesa_id));
-painel.replaceChildren();painel.hidden=false;
+imovelAberto=h.id;assinatura=JSON.stringify([rows,docs,corr]);painel.replaceChildren();painel.hidden=false;
 elemento(painel,'h2','Central de atividades — '+h.nome);
 botao(painel,'Fechar',()=>{painel.hidden=true},'secondary');
-botao(painel,'Atualizar',()=>executar(async()=>{await carregar();await abrir()}),'secondary');
+botao(painel,'Atualizar',async()=>{await carregar();await abrir()},'secondary');
 const pend=rows.filter(d=>!docs.some(x=>x.despesa_id===d.id));
 elemento(painel,'h3',pend.length+' despesas sem comprovante');
 for(const d of pend)elemento(painel,'p',d.descricao+' — '+moeda(centavos(d.valor)));
@@ -1596,5 +1597,6 @@ elemento(painel,'h3','Solicitações de correção');
 for(const x of corr){const a=elemento(painel,'article');elemento(a,'strong',(rows.find(d=>d.id===x.despesa_id)?.descricao||'Despesa')+' — '+x.status);elemento(a,'p',moeda(centavos(x.valor_original))+' → '+moeda(centavos(x.valor_proposto)));elemento(a,'p',x.motivo+' • '+nome(x.solicitado_por));if(admin()&&x.status==='pendente')for(const aprovar of [true,false])botao(a,aprovar?'Aprovar':'Rejeitar',async()=>{if(!confirm('Confirmar decisão?'))return;verificar(await db.rpc('decidir_correcao',{p_id:x.id,p_aprovar:aprovar}));await carregar();await abrir();},'secondary');}
 painel.scrollIntoView({behavior:'smooth'});
 }
+setInterval(()=>{if(painel.hidden||!operador()||ocupado||painel.contains(document.activeElement)||painel.querySelector('textarea'))return;executar(async()=>{await carregar();if(painel.hidden)return;const rows=registros();const ids=new Set(rows.map(d=>d.id));const docs=comprovantes.filter(x=>ids.has(x.despesa_id));const corr=verificar(await db.from('correcoes_despesas').select('*').order('criado_em',{ascending:false})).filter(x=>ids.has(x.despesa_id));if(JSON.stringify([rows,docs,corr])!==assinatura)await abrir();});},15000);
 })();
 </script>
