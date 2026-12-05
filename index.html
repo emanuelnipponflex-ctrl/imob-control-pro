@@ -1625,3 +1625,21 @@ function mostrar(){p.replaceChildren();elemento(p,'h2','Painel geral dos imóvei
 function abrir(){if(!admin())throw Error('Sem autorização');p.hidden=false;mostrar();p.scrollIntoView({behavior:'smooth'});}
 })();
 </script>
+
+<style>
+@media(max-width:600px){#menuPremium button{width:100%;white-space:normal;min-height:44px}#relatorios6 input{max-width:100%;box-sizing:border-box}#relatorios6 article{overflow-wrap:anywhere}}
+@media print{body>*{display:none!important}#imobImpressao{display:block!important;color:#111;background:white}#imobImpressao table{width:100%;border-collapse:collapse}#imobImpressao td,#imobImpressao th{border:1px solid #aaa;padding:6px;text-align:left}}
+</style>
+<script>
+(()=>{
+const p=document.createElement('section');p.id='relatorios6';p.hidden=true;$('resumo').before(p);
+const b=botao($('menuPremium'),'Relatórios e backup',abrir);
+const prev=render;render=function(){prev();b.hidden=!admin();if(!admin()){p.hidden=true;p.replaceChildren();}};
+function baixar(nome,conteudo,tipo){const url=URL.createObjectURL(new Blob([conteudo],{type:tipo}));const a=document.createElement('a');a.href=url;a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+function abrir(){if(!admin())throw Error('Sem autorização');p.replaceChildren();p.hidden=false;elemento(p,'h2','Relatórios e backup — 6.0');botao(p,'Fechar',()=>{p.hidden=true},'secondary');elemento(p,'label','Data inicial');const ini=elemento(p,'input');ini.type='date';elemento(p,'label','Data final');const fim=elemento(p,'input');fim.type='date';function dados(){if(!admin())throw Error('Sem autorização');return registros().filter(d=>(!ini.value||d.data_despesa>=ini.value)&&(!fim.value||d.data_despesa<=fim.value));}
+const cab=['Data','Descrição','Categoria','Valor (R$)','Fornecedor','Comprovante'];function linhas(){return dados().map(d=>[d.data_despesa||'',d.descricao,d.categoria||'',Number(d.valor).toFixed(2),d.fornecedor||'',comprovantes.some(x=>x.despesa_id===d.id)?'Sim':'Não']);}
+botao(p,'Exportar Excel (CSV)',()=>{const esc=v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';baixar('IMOB-despesas.csv','\uFEFF'+[cab,...linhas()].map(r=>r.map(esc).join(';')).join('\r\n'),'text/csv;charset=utf-8');});
+botao(p,'Relatório PDF / imprimir',()=>{document.getElementById('imobImpressao')?.remove();const q=elemento(document.body,'section');q.id='imobImpressao';q.style.display='none';elemento(q,'h1','IMOB Control Pro — Relatório financeiro');elemento(q,'h2',atual()?.nome||'Imóvel');elemento(q,'p','Total: '+moeda(dados().reduce((s,d)=>s+centavos(d.valor),0)));const t=elemento(q,'table');for(const [i,r] of [cab,...linhas()].entries()){const tr=elemento(t,'tr');for(const v of r)elemento(tr,i?'td':'th',v);}window.print();});
+botao(p,'Baixar backup de dados',async()=>{if(!admin())throw Error('Sem autorização');const tabelas=['imoveis','despesas','aportes','comprovantes','usuarios','acesso_imoveis','correcoes_despesas','auditoria'];const dados={};for(const t of tabelas)dados[t]=await todos(t);baixar('IMOB-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({versao:6,criado_em:new Date().toISOString(),dados},null,2),'application/json');},'secondary');elemento(p,'small','Backup contém registros e referências dos comprovantes, não arquivos anexos nem senhas. Guarde em local privado. Recuperação exige conferência administrativa.');p.scrollIntoView({behavior:'smooth'});}
+})();
+</script>
