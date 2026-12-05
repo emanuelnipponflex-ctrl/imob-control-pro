@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>IMOB Control Pro 5.1 Premium</title>
+<title>IMOB Control Pro 6.0</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
@@ -1569,15 +1569,14 @@ const anterior=render;
 let imovelAberto=null;let assinatura='';
 const aviso=elemento($('menuPremium'),'div');aviso.setAttribute('role','status');aviso.setAttribute('aria-live','polite');aviso.hidden=true;
 function chavesEventos(rows,docs,corr){return [...rows.map(d=>'d:'+d.id),...docs.map(d=>'a:'+d.id),...corr.flatMap(d=>['c:'+d.id,...(d.status==='pendente'?[]:['r:'+d.id+':'+d.status])])];}
-function atualizarAviso(rows,docs,corr,lido=false){
+async function atualizarAviso(rows,docs,corr,lido=false){
 const h=atual();if(!h||!usuario)return;
-const chave='imob.notificacoes.v1.'+usuario.id+'.'+h.id;
-const eventos=chavesEventos(rows,docs,corr);let vistos=[];try{vistos=JSON.parse(localStorage.getItem(chave)||'[]');}catch(e){}
-if(lido){vistos=eventos;try{localStorage.setItem(chave,JSON.stringify(vistos));}catch(e){}}
-const n=eventos.filter(x=>!vistos.includes(x)).length;
-const pend=rows.filter(d=>!docs.some(x=>x.despesa_id===d.id)).length;
-menu.textContent='🔔 Atividades e notificações • '+n+' não lidas • '+pend+' sem comprovante';
-aviso.hidden=!n;aviso.textContent=n?n+' notificações não lidas — abra a central para consultar.':'';
+const uid=usuario.id;const eventos=chavesEventos(rows,docs,corr);const vistos=new Set();
+for(let inicio=0;;inicio+=500){const parte=verificar(await db.from('notificacoes_lidas').select('evento').eq('usuario_id',uid).eq('imovel_id',h.id).order('evento').range(inicio,inicio+499));parte.forEach(x=>vistos.add(x.evento));if(parte.length<500)break;}
+if(lido){const novos=eventos.filter(x=>!vistos.has(x));for(let i=0;i<novos.length;i+=200){verificar(await db.from('notificacoes_lidas').upsert(novos.slice(i,i+200).map(evento=>({usuario_id:uid,imovel_id:h.id,evento})),{onConflict:'usuario_id,imovel_id,evento',ignoreDuplicates:true}));}eventos.forEach(x=>vistos.add(x));}
+if(usuario?.id!==uid||atual()?.id!==h.id)return;
+const n=eventos.filter(x=>!vistos.has(x)).length;const pend=rows.filter(d=>!docs.some(x=>x.despesa_id===d.id)).length;
+menu.textContent='🔔 Atividades e notificações • '+n+' não lidas • '+pend+' sem comprovante';aviso.hidden=!n;aviso.textContent=n?n+' notificações não lidas — abra a central para consultar.':'';
 }
 
 render=function(){anterior();if(!painel.hidden&&imovelAberto!==atual()?.id){painel.hidden=true;painel.replaceChildren();}menu.hidden=!operador();if(!operador()){aviso.hidden=true;painel.hidden=true;painel.replaceChildren();return;}const pend=registros().filter(d=>!comprovantes.some(x=>x.despesa_id===d.id));if(!atual()){aviso.hidden=true;menu.textContent='Atividades e notificações';}};
@@ -1591,7 +1590,7 @@ if(admin()){for(const u of verificar(await db.rpc('listar_usuarios_admin')))nome
 const nome=id=>nomes.get(id)||(id?'Usuário '+id.slice(0,8):'Não identificado');
 const data=x=>x?new Date(x).toLocaleString('pt-BR'):'Sem data';
 const corr=verificar(await db.from('correcoes_despesas').select('*').order('criado_em',{ascending:false})).filter(x=>ids.has(x.despesa_id));
-atualizarAviso(rows,docs,corr,rolar);imovelAberto=h.id;assinatura=JSON.stringify([rows,docs,corr]);painel.replaceChildren();painel.hidden=false;
+await atualizarAviso(rows,docs,corr,rolar);imovelAberto=h.id;assinatura=JSON.stringify([rows,docs,corr]);painel.replaceChildren();painel.hidden=false;
 elemento(painel,'h2','Central de atividades — '+h.nome);
 botao(painel,'Fechar',()=>{painel.hidden=true},'secondary');
 botao(painel,'Atualizar',async()=>{await carregar();await abrir()},'secondary');
@@ -1612,7 +1611,7 @@ elemento(painel,'h3','Solicitações de correção');
 for(const x of corr){const a=elemento(painel,'article');elemento(a,'strong',(rows.find(d=>d.id===x.despesa_id)?.descricao||'Despesa')+' — '+x.status);elemento(a,'p',moeda(centavos(x.valor_original))+' → '+moeda(centavos(x.valor_proposto)));elemento(a,'p',x.motivo+' • '+nome(x.solicitado_por));if(admin()&&x.status==='pendente')for(const aprovar of [true,false])botao(a,aprovar?'Aprovar':'Rejeitar',async()=>{if(!confirm('Confirmar decisão?'))return;verificar(await db.rpc('decidir_correcao',{p_id:x.id,p_aprovar:aprovar}));await carregar();await abrir();},'secondary');}
 if(rolar)painel.scrollIntoView({behavior:'smooth'});
 }
-sincronizarCentral=async()=>{if(!operador()||!atual())return;const rows=registros();const ids=new Set(rows.map(d=>d.id));const docs=comprovantes.filter(x=>ids.has(x.despesa_id));const corr=verificar(await db.from('correcoes_despesas').select('*').order('criado_em',{ascending:false})).filter(x=>ids.has(x.despesa_id));atualizarAviso(rows,docs,corr);if(!painel.hidden&&!painel.querySelector('textarea')&&JSON.stringify([rows,docs,corr])!==assinatura)await abrir(false);};
+sincronizarCentral=async()=>{if(!operador()||!atual())return;const rows=registros();const ids=new Set(rows.map(d=>d.id));const docs=comprovantes.filter(x=>ids.has(x.despesa_id));const corr=verificar(await db.from('correcoes_despesas').select('*').order('criado_em',{ascending:false})).filter(x=>ids.has(x.despesa_id));await atualizarAviso(rows,docs,corr);if(!painel.hidden&&!painel.querySelector('textarea')&&JSON.stringify([rows,docs,corr])!==assinatura)await abrir(false);};
 })();
 </script>
 
