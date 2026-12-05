@@ -142,8 +142,9 @@ if(parte.length<500)return resultado
 }
 async function carregar(){
 const selecionado=$('imovel').value;
-perfil=verificar(await db.from('usuarios').select('nome,perfil,ativo').eq('id',usuario.id).single());
+perfil=verificar(await db.from('usuarios').select('nome,perfil,ativo,trocar_senha').eq('id',usuario.id).single());
 if(!perfil.ativo)throw Error('Usuário inativo');
+if(perfil.trocar_senha)throw Error('Troque sua senha antes de continuar');
 $('perfil').textContent=perfil.nome+' • '+perfil.perfil;
 [imoveis,despesas,comprovantes]=await Promise.all([
 todos('imoveis'),todos('despesas'),todos('comprovantes')
@@ -418,6 +419,8 @@ email:$('email').value,
 password:$('senha').value
 }));
 usuario=d.user;
+const p=verificar(await db.from('usuarios').select('ativo,trocar_senha').eq('id',usuario.id).single());
+if(p.ativo&&p.trocar_senha){$('senha').value='';window.imobSenha(true);return;}
 try{await carregar()}
 catch(e){await db.auth.signOut();usuario=null;throw e}
 $('senha').value='';
@@ -1494,6 +1497,9 @@ const save=elemento(form,'button','Salvar nova senha');
 save.type='submit';
 
 let autorizado=false;
+const cancelar=elemento(box,'button','Cancelar / sair');cancelar.type='button';cancelar.onclick=()=>executar(async()=>{await db.auth.signOut();location.reload()});
+window.imobSenha=(obrigatoria)=>{mostrar();box.querySelector('h2').textContent=obrigatoria?'Primeiro acesso — crie sua senha pessoal':'Minha conta — alterar senha';};
+botao($('perfil').parentElement,'Minha conta — Alterar senha',async()=>window.imobSenha(false),'secondary');
 
 const hash=new URLSearchParams(location.hash.slice(1));
 const query=new URLSearchParams(location.search);
@@ -1520,8 +1526,8 @@ executar(async()=>{
 if(!autorizado)
 throw Error('Link invalido');
 
-if(a.value!==b.value||a.value.length<8)
-throw Error('Senhas iguais com pelo menos 8 caracteres');
+if(a.value!==b.value||a.value.length<8||!/[a-zA-Z]/.test(a.value)||!/[0-9]/.test(a.value))
+throw Error('Senhas iguais com pelo menos 8 caracteres, letras e números');
 
 verificar(await db.auth.updateUser({
 password:a.value
