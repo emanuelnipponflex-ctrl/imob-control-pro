@@ -1615,3 +1615,13 @@ if(rolar)painel.scrollIntoView({behavior:'smooth'});
 sincronizarCentral=async()=>{if(!operador()||!atual())return;const rows=registros();const ids=new Set(rows.map(d=>d.id));const docs=comprovantes.filter(x=>ids.has(x.despesa_id));const corr=verificar(await db.from('correcoes_despesas').select('*').order('criado_em',{ascending:false})).filter(x=>ids.has(x.despesa_id));atualizarAviso(rows,docs,corr);if(!painel.hidden&&!painel.querySelector('textarea')&&JSON.stringify([rows,docs,corr])!==assinatura)await abrir(false);};
 })();
 </script>
+
+<script>
+(()=>{
+const p=document.createElement('section');p.hidden=true;$('resumo').before(p);
+const b=botao($('menuPremium'),'Painel geral dos imóveis',abrir);
+const prev=render;render=function(){prev();b.hidden=!admin();if(!admin()){p.hidden=true;p.replaceChildren();}else if(!p.hidden)mostrar();};
+function mostrar(){p.replaceChildren();elemento(p,'h2','Painel geral dos imóveis');botao(p,'Fechar',()=>{p.hidden=true},'secondary');const dados=imoveis.map(h=>{const custo=despesas.filter(d=>d.imovel_id===h.id).reduce((s,d)=>s+centavos(d.valor),0);const venda=centavos(h.valor_venda||0);const m=h.dados_complementares||{};const taxas=Number(m.fees||0);const capital=m.unidade_investidores==='centavos'&&Array.isArray(m.investors)?m.investors.reduce((s,x)=>s+Number(x[1]),0):0;return {h,custo,venda,capital,lucro:venda-custo-taxas};});const g=elemento(p,'div');g.className='grid';for(const [label,key] of [['Capital registrado','capital'],['Despesas totais','custo'],['Venda prevista','venda'],['Resultado projetado','lucro']])indicador(g,label,dados.reduce((s,x)=>s+x[key],0));for(const x of dados){const a=elemento(p,'article');elemento(a,'h3',x.h.nome);elemento(a,'p','Despesas: '+moeda(x.custo)+' • Venda: '+moeda(x.venda)+' • Resultado: '+moeda(x.lucro));elemento(a,'p','Retorno projetado sobre despesas: '+(x.custo?(100*x.lucro/x.custo).toFixed(2)+'%':'Não calculável'));const bar=elemento(a,'progress');bar.max=Math.max(1,x.custo,x.venda);bar.value=x.custo;}elemento(p,'small','Projeções descontam custos registrados e taxas cadastradas, não a comissão simulada.');}
+function abrir(){if(!admin())throw Error('Sem autorização');p.hidden=false;mostrar();p.scrollIntoView({behavior:'smooth'});}
+})();
+</script>
