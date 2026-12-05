@@ -1190,6 +1190,7 @@ const usuarios=verificar(
 await db.rpc('listar_usuarios_admin')
 );
 
+const acessos=verificar(await db.from('acesso_imoveis').select('*'));
 painelUsuarios.replaceChildren();
 painelUsuarios.hidden=false;
 
@@ -1251,6 +1252,17 @@ const inativo=elemento(situacao,'option','Inativo');
 inativo.value='false';
 
 situacao.value=String(u.ativo);
+const regra=acessos.find(x=>x.usuario_id===u.id);
+elemento(a,'h3','Imóveis autorizados');
+const todosIm=elemento(a,'input');todosIm.type='checkbox';todosIm.checked=regra?.todos===true;
+elemento(a,'span',' Todos os imóveis');
+const escolhas=[];
+for(const h of imoveis){const linha=elemento(a,'label');const ck=elemento(linha,'input');ck.type='checkbox';ck.checked=(regra?.imoveis||[]).includes(h.id);elemento(linha,'span',' '+h.nome);escolhas.push([h.id,ck]);}
+botao(a,'Salvar acesso aos imóveis',async()=>{
+if(!admin())throw Error('Sem autorização');
+verificar(await db.from('acesso_imoveis').upsert({usuario_id:u.id,todos:todosIm.checked,imoveis:escolhas.filter(x=>x[1].checked).map(x=>x[0])}));
+msg('Acesso aos imóveis atualizado');await abrirUsuarios();
+},'secondary');
 
 botao(a,'Salvar permissões',async()=>{
 
