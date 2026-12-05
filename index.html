@@ -135,7 +135,7 @@ return despesas.filter(x=>x.imovel_id===$('imovel').value)
 async function todos(tabela){
 let resultado=[];
 for(let inicio=0;;inicio+=500){
-const parte=verificar(await db.from(tabela).select('*').order('id').range(inicio,inicio+499));
+const parte=verificar(await db.from(tabela).select('*').order(tabela === 'acesso_imoveis' ? 'usuario_id' : 'id').range(inicio,inicio+499));
 resultado.push(...parte);
 if(parte.length<500)return resultado
 }
