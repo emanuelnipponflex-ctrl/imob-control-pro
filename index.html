@@ -1661,9 +1661,36 @@ sincronizarCentral=async()=>{if(!operador()||!atual())return;const rows=registro
 (()=>{
 const p=document.createElement('section');p.hidden=true;$('resumo').before(p);
 const b=botao($('menuPremium'),'Painel geral dos imóveis',abrir);
-const prev=render;render=function(){prev();b.hidden=!admin();if(!admin()){p.hidden=true;p.replaceChildren();}else if(!p.hidden)mostrar();};
-function mostrar(){p.replaceChildren();elemento(p,'h2','Painel geral dos imóveis');botao(p,'Fechar',()=>{p.hidden=true},'secondary');const dados=imoveis.map(h=>{const custo=despesas.filter(d=>d.imovel_id===h.id).reduce((s,d)=>s+centavos(d.valor),0);const venda=centavos(h.valor_venda||0);const m=h.dados_complementares||{};const taxas=Number(m.fees||0);const capital=m.unidade_investidores==='centavos'&&Array.isArray(m.investors)?m.investors.reduce((s,x)=>s+Number(x[1]),0):0;return {h,custo,venda,capital,lucro:venda-custo-taxas};});const g=elemento(p,'div');g.className='grid';for(const [label,key] of [['Capital registrado','capital'],['Despesas totais','custo'],['Venda prevista','venda'],['Resultado projetado','lucro']])indicador(g,label,dados.reduce((s,x)=>s+x[key],0));for(const x of dados){const a=elemento(p,'article');elemento(a,'h3',x.h.nome);elemento(a,'p','Despesas: '+moeda(x.custo)+' • Venda: '+moeda(x.venda)+' • Resultado: '+moeda(x.lucro));elemento(a,'p','Retorno projetado sobre despesas: '+(x.custo?(100*x.lucro/x.custo).toFixed(2)+'%':'Não calculável'));const bar=elemento(a,'progress');bar.max=Math.max(1,x.custo,x.venda);bar.value=x.custo;}elemento(p,'small','Projeções descontam custos registrados e taxas cadastradas, não a comissão simulada.');}
-function abrir(){if(!admin())throw Error('Sem autorização');p.hidden=false;mostrar();p.scrollIntoView({behavior:'smooth'});}
+function fechar(){p.hidden=true;$('resumo').hidden=false;$('lista').hidden=false;}
+$('imovel').addEventListener('change',fechar);
+const prev=render;render=function(){prev();b.hidden=!admin();if(!admin()){fechar();p.replaceChildren();}else if(!p.hidden)mostrar();};
+function mostrar(){
+p.replaceChildren();$('resumo').hidden=true;$('lista').hidden=true;
+elemento(p,'h2','Painel geral dos imóveis — consolidado');
+botao(p,'Voltar ao imóvel selecionado',fechar,'secondary');
+const dados=imoveis.map(h=>{const rows=despesas.filter(d=>d.imovel_id===h.id);const custo=rows.reduce((s,d)=>s+centavos(d.valor),0);const venda=centavos(h.valor_venda||0);const taxas=Number(h.dados_complementares?.fees||0);const inv=investidores(h);const capital=inv.reduce((s,x)=>s+x.valor,0);return {h,rows,custo,venda,taxas,inv,capital,lucro:venda-custo-taxas};});
+const total=k=>dados.reduce((s,x)=>s+x[k],0);
+const pct=(a,b)=>b?(100*a/b).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%':'—';
+const g=elemento(p,'div');g.className='grid';
+for(const [label,key] of [['Capital investido','capital'],['Despesas totais','custo'],['Venda prevista','venda'],['Resultado projetado','lucro']])indicador(g,label,total(key));
+elemento(g,'article','Margem de lucro: '+pct(total('lucro'),total('venda')));
+elemento(g,'article','Rentabilidade sobre despesas: '+pct(total('lucro'),total('custo')));
+elemento(g,'article','Capital menos despesas (a conciliar): '+moeda(total('capital')-total('custo')));
+const gg=elemento(p,'div');gg.className='graficos-grid';
+function grafico(titulo,items){const a=elemento(gg,'article');a.className='grafico-card';elemento(a,'h3',titulo);const max=Math.max(1,...items.map(x=>Math.abs(x[1])));for(const [n,v] of items){elemento(a,'p',n+' — '+moeda(v));const bar=elemento(a,'div');bar.className='grafico-barra';const fill=elemento(bar,'div');fill.style.width=100*Math.abs(v)/max+'%';fill.style.background=v<0?'#fb7185':'#34d399';}}
+grafico('Capital, despesas e venda',[['Capital',total('capital')],['Despesas',total('custo')],['Venda',total('venda')],['Resultado',total('lucro')]]);
+grafico('Resultado por imóvel',dados.map(x=>[x.h.nome,x.lucro]));
+const cat=new Map(),invest=new Map();
+for(const x of dados){for(const d of x.rows){const k=d.categoria||'Sem categoria';cat.set(k,(cat.get(k)||0)+centavos(d.valor));}let acumulado=0,distribuido=0;for(const i of x.inv){const k=nomeChave(i.nome),a=invest.get(k)||{nome:i.nome,capital:0,receber:0};acumulado+=i.valor;const limite=x.capital?Math.round((x.venda-x.taxas)*acumulado/x.capital):0;a.capital+=i.valor;a.receber+=limite-distribuido;distribuido=limite;invest.set(k,a);}}
+grafico('Despesas por categoria',[...cat].sort((a,b)=>b[1]-a[1]));
+grafico('Participação dos investidores',[...invest.values()].map(i=>[i.nome,i.capital]));
+elemento(p,'h2','Comparativo por imóvel');for(const x of dados){const a=elemento(p,'article');elemento(a,'h3',x.h.nome);elemento(a,'p','Capital: '+moeda(x.capital)+' • Despesas: '+moeda(x.custo)+' • Venda: '+moeda(x.venda));elemento(a,'p','Resultado: '+moeda(x.lucro)+' • Margem: '+pct(x.lucro,x.venda));}
+elemento(p,'h2','Rentabilidade consolidada dos investidores');for(const i of invest.values()){const a=elemento(p,'article');elemento(a,'h3',i.nome);elemento(a,'p','Capital: '+moeda(i.capital)+' • Participação: '+pct(i.capital,total('capital')));elemento(a,'p','Lucro projetado: '+moeda(i.receber-i.capital)+' • Retorno: '+pct(i.receber-i.capital,i.capital));elemento(a,'strong','Total a receber: '+moeda(i.receber));}
+elemento(p,'small','Projeções usam preços salvos e taxas cadastradas; comissão simulada, saldo devedor, impostos não registrados e saldo em caixa não estão incluídos. Distribuição proporcional por imóvel; divergências a conciliar.');
+elemento(p,'h2','Todas as despesas — '+dados.reduce((s,x)=>s+x.rows.length,0)+' registros');
+for(const x of dados){elemento(p,'h3',x.h.nome);for(const d of x.rows.slice().sort((a,b)=>String(b.data_despesa||'').localeCompare(String(a.data_despesa||'')))){const a=elemento(p,'article');elemento(a,'strong',d.descricao+' — '+moeda(centavos(d.valor)));elemento(a,'small',(d.categoria||'Sem categoria')+' • '+(d.data_despesa||'Sem data'));}}
+}
+async function abrir(){if(!admin())throw Error('Sem autorização');await carregar();p.hidden=false;mostrar();p.scrollIntoView({behavior:'smooth'});}
 })();
 </script>
 
