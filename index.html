@@ -1667,7 +1667,7 @@ const prev=render;render=function(){prev();b.hidden=!admin();if(!admin()){fechar
 function mostrar(){
 p.replaceChildren();$('resumo').hidden=true;$('lista').hidden=true;
 elemento(p,'h2','Painel geral dos imóveis — consolidado');
-botao(p,'Voltar ao imóvel selecionado',fechar,'secondary');
+botao(p,'Voltar ao imóvel selecionado',()=>{fechar();filtros();},'secondary');
 const dados=imoveis.map(h=>{const rows=despesas.filter(d=>d.imovel_id===h.id);const custo=rows.reduce((s,d)=>s+centavos(d.valor),0);const venda=centavos(h.valor_venda||0);const taxas=Number(h.dados_complementares?.fees||0);const inv=investidores(h);const capital=inv.reduce((s,x)=>s+x.valor,0);return {h,rows,custo,venda,taxas,inv,capital,lucro:venda-custo-taxas};});
 const total=k=>dados.reduce((s,x)=>s+x[k],0);
 const pct=(a,b)=>b?(100*a/b).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%':'—';
@@ -1684,13 +1684,24 @@ const cat=new Map(),invest=new Map();
 for(const x of dados){for(const d of x.rows){const k=d.categoria||'Sem categoria';cat.set(k,(cat.get(k)||0)+centavos(d.valor));}let acumulado=0,distribuido=0;for(const i of x.inv){const k=nomeChave(i.nome),a=invest.get(k)||{nome:i.nome,capital:0,receber:0};acumulado+=i.valor;const limite=x.capital?Math.round((x.venda-x.taxas)*acumulado/x.capital):0;a.capital+=i.valor;a.receber+=limite-distribuido;distribuido=limite;invest.set(k,a);}}
 grafico('Despesas por categoria',[...cat].sort((a,b)=>b[1]-a[1]));
 grafico('Participação dos investidores',[...invest.values()].map(i=>[i.nome,i.capital]));
+const simulador=elemento(p,'section');elemento(simulador,'h2','Simulador de venda — todos os imóveis');
+const entradas=dados.map(x=>{elemento(simulador,'label',x.h.nome+' — venda simulada (R$)');const i=elemento(simulador,'input');i.type='number';i.min=0;i.step='0.01';i.value=x.venda/100;return {x,i};});
+elemento(simulador,'label','Comissão (%)');const com=elemento(simulador,'input');com.type='range';com.min=0;com.max=10;com.step=.1;com.value=0;
+elemento(simulador,'label','Custos adicionais não registrados (R$)');const extra=elemento(simulador,'input');extra.type='number';extra.min=0;extra.step=.01;extra.value=0;
+const saida=elemento(simulador,'div');const barra=elemento(simulador,'progress');
+function simG(){saida.replaceChildren();if(entradas.some(z=>!z.i.value||!z.i.validity.valid)||!extra.value||!extra.validity.valid)return;const venda=entradas.reduce((s,z)=>s+centavos(z.i.value),0);const taxa=Math.round(venda*Number(com.value)/100);const custos=total('custo')+total('taxas')+centavos(extra.value)+taxa;const lucro=venda-custos;indicador(saida,'Venda simulada total',venda);indicador(saida,'Comissão '+com.value+'%',taxa);indicador(saida,'Resultado projetado',lucro);elemento(saida,'p','Margem: '+pct(lucro,venda)+' • Rentabilidade: '+pct(lucro,total('custo')));barra.max=Math.max(1,venda,custos);barra.value=Math.max(0,lucro);elemento(saida,'small','Simulação não altera os preços salvos nem o painel de investidores baseado nos preços cadastrados.');}
+for(const z of entradas)z.i.oninput=simG;com.oninput=extra.oninput=simG;simG();
 elemento(p,'h2','Comparativo por imóvel');for(const x of dados){const a=elemento(p,'article');elemento(a,'h3',x.h.nome);elemento(a,'p','Capital: '+moeda(x.capital)+' • Despesas: '+moeda(x.custo)+' • Venda: '+moeda(x.venda));elemento(a,'p','Resultado: '+moeda(x.lucro)+' • Margem: '+pct(x.lucro,x.venda));}
 elemento(p,'h2','Rentabilidade consolidada dos investidores');for(const i of invest.values()){const a=elemento(p,'article');elemento(a,'h3',i.nome);elemento(a,'p','Capital: '+moeda(i.capital)+' • Participação: '+pct(i.capital,total('capital')));elemento(a,'p','Lucro projetado: '+moeda(i.receber-i.capital)+' • Retorno: '+pct(i.receber-i.capital,i.capital));elemento(a,'strong','Total a receber: '+moeda(i.receber));}
 elemento(p,'small','Projeções usam preços salvos e taxas cadastradas; comissão simulada, saldo devedor, impostos não registrados e saldo em caixa não estão incluídos. Distribuição proporcional por imóvel; divergências a conciliar.');
 elemento(p,'h2','Todas as despesas — '+dados.reduce((s,x)=>s+x.rows.length,0)+' registros');
 for(const x of dados){elemento(p,'h3',x.h.nome);for(const d of x.rows.slice().sort((a,b)=>String(b.data_despesa||'').localeCompare(String(a.data_despesa||'')))){const a=elemento(p,'article');elemento(a,'strong',d.descricao+' — '+moeda(centavos(d.valor)));elemento(a,'small',(d.categoria||'Sem categoria')+' • '+(d.data_despesa||'Sem data'));}}
 }
-async function abrir(){if(!admin())throw Error('Sem autorização');await carregar();p.hidden=false;mostrar();p.scrollIntoView({behavior:'smooth'});}
+const filtro=document.createElement('div');$('imovel').after(filtro);
+function filtros(){filtro.replaceChildren();if(!admin())return;const todosBtn=botao(filtro,'Todos os imóveis',abrir);todosBtn.disabled=!p.hidden;for(const h of imoveis){const btn=botao(filtro,h.nome,async()=>{fechar();$('imovel').value=h.id;$('imovel').dispatchEvent(new Event('change'));filtros();});btn.disabled=p.hidden&&$('imovel').value===h.id;}}
+const renderFiltro=render;render=function(){renderFiltro();filtros();};
+$('imovel').addEventListener('change',filtros);
+async function abrir(){if(!admin())throw Error('Sem autorização');await carregar();p.hidden=false;mostrar();filtros();p.scrollIntoView({behavior:'smooth'});}
 })();
 </script>
 
