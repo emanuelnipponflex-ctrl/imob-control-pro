@@ -134,7 +134,7 @@ function atual(){
 return imoveis.find(x=>x.id===$('imovel').value)
 }
 function registros(){
-return despesas.filter(x=>x.imovel_id===$('imovel').value)
+return admin()&&$('imovel').value==='__todos__'?despesas.filter(x=>imoveis.some(h=>h.id===x.imovel_id)):despesas.filter(x=>x.imovel_id===$('imovel').value)
 }
 async function todos(tabela){
 let resultado=[];
@@ -158,7 +158,8 @@ for(const h of imoveis){
 const o=elemento($('imovel'),'option',h.nome);
 o.value=h.id
 }
-if(imoveis.some(h=>h.id===selecionado))$('imovel').value=selecionado;
+if(admin()){const o=elemento($('imovel'),'option','Todos os imóveis');o.value='__todos__';}
+if(imoveis.some(h=>h.id===selecionado)||(admin()&&selecionado==='__todos__'))$('imovel').value=selecionado;
 $('formBox').hidden=!operador()||!atual();
 render();
 msg('Dados atualizados • '+new Date().toLocaleTimeString('pt-BR'))
@@ -171,7 +172,10 @@ elemento(a,'strong',moeda(v))
 const simulacoesVenda=new Map();
 function render(){
 const p=$('resumo');p.replaceChildren();
-const h=atual();
+const geral=admin()&&$('imovel').value==='__todos__';
+const mapa=new Map();if(geral)for(const item of imoveis){for(const [n,v] of (item.dados_complementares?.investors||[])){const k=String(n).trim().toLowerCase();const a=mapa.get(k)||[n,0];a[1]+=Number(v);mapa.set(k,a);}}
+const h=geral?{id:'__todos__',nome:'Todos os imóveis',valor_venda:imoveis.reduce((s,x)=>s+centavos(x.valor_venda||0),0)/100,dados_complementares:{unidade_investidores:'centavos',investors:[...mapa.values()],fees:imoveis.reduce((s,x)=>s+Number(x.dados_complementares?.fees||0),0)}}:atual();
+$('formBox').hidden=!operador()||!atual();
 if(!h){elemento(p,'p','Nenhum imóvel cadastrado');listar();return}
 const rows=registros();
 const custo=rows.reduce((s,x)=>s+centavos(x.valor),0);
@@ -185,6 +189,7 @@ const g=elemento(p,'div');g.className='grid';
 indicador(g,'Despesas',custo);
 indicador(g,'Venda prevista',venda);
 indicador(g,'Resultado projetado',venda-custo-taxas);
+const margem=elemento(g,'article');elemento(margem,'small','Margem de lucro');elemento(margem,'strong',venda?(100*(venda-custo-taxas)/venda).toFixed(2)+'%':'—');
 if(inv.length){
 indicador(g,'Capital investido',capital);
 indicador(g,'Diferença capital − despesas (a conciliar)',capital-custo)
@@ -241,7 +246,7 @@ elemento(a,'p',nome+' — '+moeda(v)+' • '+(capital?100*v/capital:0).toLocaleS
 const b=elemento(a,'progress');b.max=capital||1;b.value=v
 }
 if(!inv.length)elemento(a,'p','Nenhum investidor com unidade monetária confirmada.');
-const chaveSim='imob.sim.v2.'+usuario.id+'.'+h.id;
+const chaveSim='imob.sim.v3.'+usuario.id+'.'+h.id;
 let salvoSim=null;try{salvoSim=JSON.parse(sessionStorage.getItem(chaveSim)||'null')}catch(e){}
 const estadoSim=simulacoesVenda.get(h.id)||salvoSim||{preco:venda/100,extra:taxas/100,comissao:0};
 const s=elemento(p,'section');
@@ -270,7 +275,8 @@ const parteCusto=elemento(composicaoVenda,'div');parteCusto.style.background='#3
 const parteComissao=elemento(composicaoVenda,'div');parteComissao.style.background='#f59e0b';const parteLucro=elemento(composicaoVenda,'div');parteLucro.style.background='#34d399';
 const legendaVenda=elemento(s,'small');
 elemento(s,'p','Preço previsto salvo: '+moeda(venda));
-if(admin())botao(s,'Fixar valor previsto de venda',async()=>{
+botao(s,'Restaurar preço cadastrado',()=>{preco.value=venda/100;extra.value=taxas/100;comissao.value=0;faixa.value=preco.value;sim();},'secondary');
+if(admin()&&!geral)botao(s,'Fixar valor previsto de venda',async()=>{
 if(!admin()||!preco.value||!preco.validity.valid||Number(preco.value)<=0)throw Error('Informe um preço válido');
 if(!confirm('Salvar '+moeda(centavos(preco.value))+' para '+h.nome+'?'))return;
 const r=verificar(await db.from('imoveis').update({valor_venda:centavos(preco.value)/100}).eq('id',h.id).select('id'));
@@ -288,6 +294,7 @@ const lucro=liquido-capital;
 elemento(painelLucros,'p','Venda líquida projetada: '+moeda(liquido));
 elemento(painelLucros,'p','Lucro sobre capital: '+moeda(lucro)+' • '+(100*lucro/capital).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%');
 if(capital!==custo)elemento(painelLucros,'p','Atenção: diferença entre capital e despesas de '+moeda(capital-custo)+' a conciliar; saldo em caixa não incluído.');
+if(geral){elemento(painelLucros,'small','Distribuição por imóvel usando preços cadastrados como proporção da venda simulada total.');const m=new Map();let usado=0;imoveis.forEach((item,j)=>{const lista=item.dados_complementares?.investors||[];const cap=lista.reduce((s,x)=>s+Number(x[1]),0);const parcela=j===imoveis.length-1?liquido-usado:(venda?Math.round(liquido*centavos(item.valor_venda||0)/venda):0);usado+=parcela;let ac=0,dist=0;for(const [n,v] of lista){const k=String(n).trim().toLowerCase(),a=m.get(k)||{nome:n,capital:0,receber:0};ac+=Number(v);const lim=cap?Math.round(parcela*ac/cap):0;a.capital+=Number(v);a.receber+=lim-dist;dist=lim;m.set(k,a);}});for(const i of m.values()){const a=elemento(painelLucros,'article');elemento(a,'h3',i.nome);elemento(a,'p','Capital: '+moeda(i.capital)+' • Participação: '+(100*i.capital/capital).toFixed(2)+'%');elemento(a,'p','Lucro projetado: '+moeda(i.receber-i.capital));elemento(a,'strong','Total projetado a receber: '+moeda(i.receber));}return;}
 let acumulado=0,distribuido=0;
 for(const [nome,valor] of inv){
 acumulado+=Number(valor);
@@ -1663,7 +1670,7 @@ const p=document.createElement('section');p.hidden=true;$('resumo').before(p);
 const b=botao($('menuPremium'),'Painel geral dos imóveis',abrir);
 const prev=render;render=function(){prev();b.hidden=!admin();if(!admin()){p.hidden=true;p.replaceChildren();}else if(!p.hidden)mostrar();};
 function mostrar(){p.replaceChildren();elemento(p,'h2','Painel geral dos imóveis');botao(p,'Fechar',()=>{p.hidden=true},'secondary');const dados=imoveis.map(h=>{const custo=despesas.filter(d=>d.imovel_id===h.id).reduce((s,d)=>s+centavos(d.valor),0);const venda=centavos(h.valor_venda||0);const m=h.dados_complementares||{};const taxas=Number(m.fees||0);const capital=m.unidade_investidores==='centavos'&&Array.isArray(m.investors)?m.investors.reduce((s,x)=>s+Number(x[1]),0):0;return {h,custo,venda,capital,lucro:venda-custo-taxas};});const g=elemento(p,'div');g.className='grid';for(const [label,key] of [['Capital registrado','capital'],['Despesas totais','custo'],['Venda prevista','venda'],['Resultado projetado','lucro']])indicador(g,label,dados.reduce((s,x)=>s+x[key],0));for(const x of dados){const a=elemento(p,'article');elemento(a,'h3',x.h.nome);elemento(a,'p','Despesas: '+moeda(x.custo)+' • Venda: '+moeda(x.venda)+' • Resultado: '+moeda(x.lucro));elemento(a,'p','Retorno projetado sobre despesas: '+(x.custo?(100*x.lucro/x.custo).toFixed(2)+'%':'Não calculável'));const bar=elemento(a,'progress');bar.max=Math.max(1,x.custo,x.venda);bar.value=x.custo;}elemento(p,'small','Projeções descontam custos registrados e taxas cadastradas, não a comissão simulada.');}
-function abrir(){if(!admin())throw Error('Sem autorização');p.hidden=false;mostrar();p.scrollIntoView({behavior:'smooth'});}
+function abrir(){if(!admin())throw Error('Sem autorização');p.hidden=true;$('imovel').value='__todos__';$('imovel').dispatchEvent(new Event('change'));}
 })();
 </script>
 
