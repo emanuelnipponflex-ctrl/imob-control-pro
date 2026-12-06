@@ -269,13 +269,45 @@ const composicaoVenda=elemento(s,'div');composicaoVenda.className='grafico-barra
 const parteCusto=elemento(composicaoVenda,'div');parteCusto.style.background='#38bdf8';
 const parteComissao=elemento(composicaoVenda,'div');parteComissao.style.background='#f59e0b';const parteLucro=elemento(composicaoVenda,'div');parteLucro.style.background='#34d399';
 const legendaVenda=elemento(s,'small');
+elemento(s,'p','Preço previsto salvo: '+moeda(venda));
+if(admin())botao(s,'Fixar valor previsto de venda',async()=>{
+if(!admin()||!preco.value||!preco.validity.valid||Number(preco.value)<=0)throw Error('Informe um preço válido');
+if(!confirm('Salvar '+moeda(centavos(preco.value))+' para '+h.nome+'?'))return;
+const r=verificar(await db.from('imoveis').update({valor_venda:centavos(preco.value)/100}).eq('id',h.id).select('id'));
+if(r.length!==1)throw Error('Alteração não confirmada');
+await carregar();
+});
+const painelLucros=elemento(s,'section');
+function atualizarLucros(receita,corretagem,custos){
+painelLucros.replaceChildren();
+elemento(painelLucros,'h2','Rentabilidade dos investidores');
+elemento(painelLucros,'small','Projeção proporcional aos aportes, não distribuição definitiva. Comissão e custos adicionais são simulados; inclua saldo devedor e impostos nos custos adicionais.');
+if(!capital||!inv.length){elemento(painelLucros,'p','Nenhum aporte confirmado.');return;}
+const liquido=receita-corretagem-custos;
+const lucro=liquido-capital;
+elemento(painelLucros,'p','Venda líquida projetada: '+moeda(liquido));
+elemento(painelLucros,'p','Lucro sobre capital: '+moeda(lucro)+' • '+(100*lucro/capital).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%');
+if(capital!==custo)elemento(painelLucros,'p','Atenção: diferença entre capital e despesas de '+moeda(capital-custo)+' a conciliar; saldo em caixa não incluído.');
+let acumulado=0,distribuido=0;
+for(const [nome,valor] of inv){
+acumulado+=Number(valor);
+const limite=Math.round(liquido*acumulado/capital);
+const receber=limite-distribuido;distribuido=limite;
+const a=elemento(painelLucros,'article');
+elemento(a,'h3',nome);
+elemento(a,'p','Capital: '+moeda(valor)+' • Participação: '+(100*valor/capital).toLocaleString('pt-BR',{maximumFractionDigits:2})+'%');
+elemento(a,'p','Lucro projetado: '+moeda(receber-valor));
+elemento(a,'strong','Total projetado a receber: '+moeda(receber));
+}
+}
 
 const visual=elemento(s,'div');visual.className='grafico-barra';const preenchimento=elemento(visual,'div');
 function sim(){
-if(preco.value===''||extra.value===''||!preco.validity.valid||!extra.validity.valid){resultado.textContent='Informe valores válidos';retorno.textContent='';preenchimento.style.width='0%';parteCusto.style.width='0%';parteComissao.style.width='0%';valorComissao.textContent='';vendaLiquida.textContent='';parteLucro.style.width='0%';legendaVenda.textContent='';return;}
+if(preco.value===''||extra.value===''||!preco.validity.valid||!extra.validity.valid){painelLucros.replaceChildren();resultado.textContent='Informe valores válidos';retorno.textContent='';preenchimento.style.width='0%';parteCusto.style.width='0%';parteComissao.style.width='0%';valorComissao.textContent='';vendaLiquida.textContent='';parteLucro.style.width='0%';legendaVenda.textContent='';return;}
 const novoEstado={preco:preco.value,extra:extra.value,comissao:comissao.value};simulacoesVenda.set(h.id,novoEstado);try{sessionStorage.setItem(chaveSim,JSON.stringify(novoEstado))}catch(e){}
 const receita=centavos(preco.value),corretagem=Math.round(receita*Number(comissao.value)/100),gastos=custo+centavos(extra.value)+corretagem,lucro=receita-gastos;
 percentual.textContent=Number(comissao.value).toLocaleString('pt-BR')+'%';for(const b of atalhos.children){b.style.opacity=Number(b.textContent.replace('%',''))===Number(comissao.value)?'1':'0.65';}
+atualizarLucros(receita,corretagem,centavos(extra.value));
 valorComissao.textContent='Comissão do corretor: '+moeda(corretagem);
 vendaLiquida.textContent='Venda líquida: '+moeda(receita-corretagem-centavos(extra.value));
 resultado.textContent='Lucro líquido projetado: '+moeda(lucro);
