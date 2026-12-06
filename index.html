@@ -1691,3 +1691,28 @@ botao(p,'Relatório PDF / imprimir',()=>{document.getElementById('imobImpressao'
 botao(p,'Baixar backup de dados',async()=>{if(!admin())throw Error('Sem autorização');const tabelas=['imoveis','despesas','aportes','comprovantes','usuarios','acesso_imoveis','correcoes_despesas','auditoria'];const dados={};for(const t of tabelas)dados[t]=await todos(t);const anexos=[];for(const c of dados.comprovantes){const blob=verificar(await db.storage.from('comprovantes').download(c.caminho));const base64=await new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(String(f.result).split(',')[1]);f.onerror=()=>reject(new Error('Falha ao ler comprovante'));f.readAsDataURL(blob);});anexos.push({caminho:c.caminho,tipo:blob.type,tamanho:blob.size,base64});}baixar('IMOB-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({versao:6,criado_em:new Date().toISOString(),dados,anexos},null,2),'application/json');msg('Backup exportado com '+anexos.length+' comprovantes.');},'secondary');elemento(p,'small','Backup contém registros e arquivos dos comprovantes, mas não senhas. A exportação pode demorar. Guarde em local privado. Recuperação exige conferência administrativa.');p.scrollIntoView({behavior:'smooth'});}
 })();
 </script>
+
+<style>
+#painel .imob-recolher{float:right;width:40px;min-height:36px;margin:0 0 0 8px;padding:4px;background:transparent;border:1px solid currentColor;color:inherit;border-radius:8px;font-size:20px;line-height:1}
+#painel .imob-recolhido > :not(.imob-cabecalho){display:none!important}
+@media print{#painel .imob-recolher{display:none!important}#painel .imob-recolhido > :not(.imob-cabecalho){display:revert!important}}
+</style>
+<script>
+(()=>{
+const estados=new Map();
+function preparar(){
+const raiz=$('painel');if(!raiz)return;
+for(const s of raiz.querySelectorAll('section')){
+const h=[...s.children].find(e=>e.tagName==='H2');if(!h)continue;
+const nome=[...h.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
+const chave=s.id||nome;if(!chave)continue;
+let b=h.querySelector('.imob-recolher');
+if(!b){h.classList.add('imob-cabecalho');b=document.createElement('button');b.type='button';b.className='imob-recolher';h.appendChild(b);b.addEventListener('click',()=>{estados.set(chave,!s.classList.contains('imob-recolhido'));aplicar();});}
+function aplicar(){const fechado=estados.get(chave)===true;s.classList.toggle('imob-recolhido',fechado);const simbolo=fechado?'▾':'▴';if(b.textContent!==simbolo)b.textContent=simbolo;b.setAttribute('aria-expanded',String(!fechado));b.setAttribute('aria-label',(fechado?'Expandir ':'Recolher ')+nome);}
+aplicar();
+}}
+const anterior=render;render=function(){anterior();preparar();};
+const obs=new MutationObserver(()=>{preparar();});obs.observe($('painel'),{childList:true,subtree:true});
+preparar();
+})();
+</script>
